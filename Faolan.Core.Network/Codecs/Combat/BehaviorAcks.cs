@@ -228,8 +228,12 @@ namespace Faolan.Core.Network.Codecs.Combat
 		/// <param name="fatality">
 		///     The finisher a fatality on this swing plays, or null for an ordinary hit; see <see cref="FatalityMark" />.
 		/// </param>
+		/// <param name="destructible">
+		///     The victim is a breakable world object rather than a character: its result names class
+		///     <see cref="EntityClass.Destructible" /> and carries <see cref="DestructibleResult" />'s words.
+		/// </param>
 		public static BehaviorControlCenterIIR HitResultAck(byte[] rawPayload, uint instance, uint phase, uint victimHandle, uint damage, SwingDirection direction,
-			bool comboStep = false, FatalityMark? fatality = null)
+			bool comboStep = false, FatalityMark? fatality = null, bool destructible = false)
 		{
 			var request = ParseRequest(rawPayload);
 			var args = request.Args.FromProtobuf<CommandMessage>();
@@ -238,9 +242,11 @@ namespace Faolan.Core.Network.Codecs.Combat
 				args.ComboAttackHits = 1;
 
 			return new BehaviorControlCenterIIR(instance, (ushort)(request.Seq + 1), (uint)BehaviorId.CombatMelee, args.ToProtobuf(),
-				HitResultBlock([], [fatality is null
-						? new HitResult(victimHandle, damage, SwingDirectionCode(direction))
-						: ExecutedResult(victimHandle, damage, direction)], fatality: fatality,
+				HitResultBlock([], [destructible
+						? DestructibleResult(victimHandle, damage, direction)
+						: fatality is null
+							? new HitResult(victimHandle, damage, SwingDirectionCode(direction))
+							: ExecutedResult(victimHandle, damage, direction)], fatality: fatality,
 					directionAbility: fatality is null ? 0 : DirectionAbility(direction)));
 		}
 
@@ -364,7 +370,7 @@ namespace Faolan.Core.Network.Codecs.Combat
 			foreach (var r in results)
 			{
 				s
-					.WriteUInt32(EntityClass.Character)
+					.WriteUInt32(r.VictimClass)
 					.WriteUInt32(r.VictimHandle)
 					.WriteUInt32(r.Lead)
 					.WriteByte(0x06)
@@ -422,7 +428,23 @@ namespace Faolan.Core.Network.Codecs.Combat
 		/// <summary>One 41-byte result record: who was hit, for how much, and the still-undecoded result codes.</summary>
 		/// <param name="Lead">The word ahead of the 0x06 byte; see <see cref="ExecutedLead" />.</param>
 		/// <param name="Outcome">The word after the direction; see <see cref="ExecutedOutcome" />.</param>
-		internal readonly record struct HitResult(uint VictimHandle, uint Damage, byte ResultType = 0xCB, uint K1 = 1, uint K2 = 2, uint Lead = 0, uint Outcome = 0);
+		internal readonly record struct HitResult(uint VictimHandle, uint Damage, byte ResultType = 0xCB, uint K1 = 1, uint K2 = 2, uint Lead = 0, uint Outcome = 0,
+			uint VictimClass = EntityClass.Character);
+
+		/// <summary>
+		///     A swing's result on a breakable world object: the object's own class, and <c>(0, 1)</c> where a
+		///     character's result carries <c>(1, 2)</c> around the damage.
+		/// </summary>
+		/// <remarks>
+		///     Every one of the ten player swings on a Pict Hut and the two on the mausoleum wall in the local
+		///     captures has this shape (18-20 barbarian frames 75668 and 75704: class 0xC879, damage 6721 then 5902 on
+		///     a hut of 10000 health, the second swing breaking it). No DamageResultIIR follows: the attacker sees no
+		///     floating number on an object.
+		/// </remarks>
+		internal static HitResult DestructibleResult(uint victimHandle, uint damage, SwingDirection direction)
+		{
+			return new HitResult(victimHandle, damage, SwingDirectionCode(direction), K1: 0, K2: 1, VictimClass: EntityClass.Destructible);
+		}
 
 		/// <summary>
 		///     The lead word of the executed victim's result: 0x01000000 on the first result of 17 of the 21 eight-word
