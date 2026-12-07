@@ -401,8 +401,10 @@ namespace Faolan.GameServer.Combat
 			var swingDirection = CombatShieldRose.DirectionFor(BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail))
 			                     ?? combo?.Direction ?? SwingDirection.Overhead;
 			var swingArc = CombatShieldRose.ArcOf(swingDirection);
+			// The attacker's own instance, never TryGetZone(MapId): that resolves the default instance only, so in a
+			// solo-instanced map (Tortage) the defender would never be found and its rose never mitigate.
 			WorldEntity? defenderEntity = null;
-			if (attackerEntity != null && _sim.World.TryGetZone(attackerEntity.MapId, out var attackerZone) && attackerZone.TryGet(targetHandle, out var defender))
+			if (attackerEntity != null && _sim.World.ZoneForEntity(attackerEntity).TryGet(targetHandle, out var defender))
 				defenderEntity = defender;
 
 			damage = CombatShieldRose.ApplyArcMitigation(damage, defenderEntity?.ShieldDistribution ?? 0, swingArc, defenderEntity?.IsPlayer == true);
