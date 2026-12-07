@@ -1,6 +1,8 @@
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Faolan.Core.Database;
+using Faolan.Core.Database.Repositories;
 using Faolan.Core.Enums;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -13,6 +15,8 @@ namespace Faolan.Tests
 	//     Neither create burst carries Rest, and the Priest's level-5 relog holds neither Hide nor Search.
 	//   - Barbarian 1-10: the Tortage starter combos on the combo book at the level-2 and level-4 dings. The Priest's
 	//     dings carry no combo book.
+	//   - Ranger 1-5: the same Tortage starter combos at 2 and 4, and Hide, Tracking, Fire Trap and Combat Mastery at the
+	//     level-5 ding. No class spell is learned through level 5: the dings at 2-5 teach only the race dance.
 	//   - Barbarian 1-10 and Priest of Mitra 1-5: the race's dance (Cimmerian, Aquilonian) at the level-5 ding, granted
 	//     per race by StartingData.RaceDance rather than per class.
 	public class DingGrantLevelTests
@@ -42,13 +46,41 @@ namespace Faolan.Tests
 		[InlineData(3537175u, 4)] // Slave_2_knockback_Polearm_Slam_4
 		[InlineData(3537181u, 4)] // Slave_2_knockback_2hb_Slam_4
 		[InlineData(137877u, 4)] // 1h_Blunt/Oar_Special_Fancymove
-		public async Task ABarbarian_GetsTheTortageStarterCombos_AtItsCapturedDing(uint combo, byte level)
+		public async Task ABarbarianAndARanger_GetTheTortageStarterCombos_AtTheirCapturedDing(uint combo, byte level)
 		{
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
 
-			var row = await db.ClassCombos.SingleAsync(cc => cc.Class == ConanClass.Barbarian && cc.ComboId == combo, TestContext.Current.CancellationToken);
+			foreach (var @class in (ConanClass[])[ConanClass.Barbarian, ConanClass.Ranger])
+			{
+				var row = await db.ClassCombos.SingleAsync(cc => cc.Class == @class && cc.ComboId == combo, TestContext.Current.CancellationToken);
+				Assert.Equal(level, row.Level);
+			}
+		}
 
-			Assert.Equal(level, row.Level);
+		[Theory]
+		[InlineData(146587u)] // Hide
+		[InlineData(3728830u)] // Tracking
+		[InlineData(3512108u)] // Fire Trap
+		[InlineData(4653809u)] // Combat Mastery
+		public async Task ARanger_EarnsItsLevelFiveAbilities_AtTheLevelFiveDing(uint ability)
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+
+			var row = await db.ClassAbilities.SingleAsync(ca => ca.Class == ConanClass.Ranger && ca.AbilityId == ability, TestContext.Current.CancellationToken);
+
+			Assert.Equal(5, row.Level);
+		}
+
+		// The ranger's dings at 2-5 carry no class spell (the level-5 burst's one DispatchLearnSpell is Dance: Cimmerian),
+		// and its create burst none either: neither the ding path nor the relog catch-up may teach one through level 5.
+		// Leghold Trap is the one ranger spell whose record says a level in that band (3); its row holds GrantLevel 6.
+		[Fact]
+		public async Task ARanger_LearnsNoClassSpell_ThroughLevelFive()
+		{
+			var repo = new DatabaseRepository(new Factory(TestDb.ReadOnly(TestDb.GameDatabase)));
+
+			Assert.Empty(await repo.GetClassSpellsUnlockedBetween(ConanClass.Ranger, 0, 5));
+			Assert.Empty(await repo.GetStartingSpells(5, ConanClass.Ranger));
 		}
 
 		// The barbarian 10-13 capture's level-13 ding puts Whirlwind I on the combo book and not the Reaver's Savage Rage I,
@@ -75,6 +107,19 @@ namespace Faolan.Tests
 				.ToListAsync(TestContext.Current.CancellationToken);
 
 			Assert.Empty(dances);
+		}
+
+		private sealed class Factory(DbContextOptions<DatabaseContext> options) : IDbContextFactory<DatabaseContext>
+		{
+			public DatabaseContext CreateDbContext()
+			{
+				return new DatabaseContext(options);
+			}
+
+			public Task<DatabaseContext> CreateDbContextAsync(CancellationToken ct = default)
+			{
+				return Task.FromResult(new DatabaseContext(options));
+			}
 		}
 	}
 }

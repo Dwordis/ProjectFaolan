@@ -1563,7 +1563,7 @@ A brand-new beach character is seeded its slave outfit in `CharacterCreationServ
   gown (chest) + matching bottom (legs), one of `StartingFemaleOutfits`. Garment colour is randomised per character
   in retail, so one representative set is picked at random per female character.
 - **Weapon by class** (main-hand-**left** slot 0x06, `StartingData.StartingWeapon`): Assassin → Marlin Spike,
-  Barbarian → Broken Oar (23246), Necromancer → Broken Bottle (0x33D0A0), Tempest of Set → Broken Bottle (215711,
+  Barbarian and Ranger → Broken Oar (23246), Necromancer → Broken Bottle (0x33D0A0), Tempest of Set → Broken Bottle (215711,
   the other bottle). **Per-class, not per-archetype** (Conqueror + Guardian are both Soldiers and do
   not share a weapon). Coverage is only the classes the create dumps contain; the rest start unarmed. The Fleshy
   Club (a level-2 char) is not a create-flow starter and is excluded.
