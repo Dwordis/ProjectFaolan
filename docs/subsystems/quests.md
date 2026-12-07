@@ -100,6 +100,7 @@ that text's leading verb, counted:
 
 | `Separator` | kind | goals | verbs in the text | evidence |
 |---:|---|---:|---|---|
+| `2` | `Escort` | 1 | rescue | goal 7656 *"Rescue the Missing Girl"* (quest 14780), journal: "I must escort Hortensia to safety"; satisfied when she reaches the exit |
 | `5` | `Craft` | 9 | make (9/9) | *"Make Visionwine"*, *"Make Ale of Auspice"* (quests 13141/13143/13145) |
 | `9` | `RegionScoped` | 3 | enter, overcome, locate | goal 1448 → `Trappers Haven`; only 1 of the 3 is a reach |
 | `10` | `Use` | 1 | use | *"Use the Vial to Capture Gas"* (11252) |

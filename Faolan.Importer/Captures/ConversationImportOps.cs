@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Faolan.Core.Database;
 using Faolan.Core.Database.Tables;
+using Faolan.Core.Extensions;
 using Faolan.Core.Network.Codecs.Dialogue;
 using Faolan.Importer.Extractors;
 using Microsoft.EntityFrameworkCore;
@@ -362,14 +363,28 @@ namespace Faolan.Importer.Captures
 			// What must be present is the template: a walk pointing at one that is not imported cannot be a row, so
 			// it is filtered out here and the fold reports the rest (a walk with no template at all).
 			var unknownTemplate = conversations.Count(e => e.NpcTemplateId is { } t && !knownTemplates.Contains(t));
-			var harvested = conversations
-				.Where(e => e.NpcTemplateId is not { } t || knownTemplates.Contains(t))
-				.Select(e => new ConversationGraph.Harvested(e, [.. e.Packets.Select(BuildPacket)]))
-				.ToList();
+			// A walk holding a screen the columns cannot store byte-exactly (a shape no codec models yet, such as the
+			// token-form `KnubotConversationOver` close) is dropped whole and named, rather than failing the import or
+			// being stored without that packet: a walk missing its close would replay a conversation that never ends.
+			var unstorable = new List<string>();
+			var harvested = new List<ConversationGraph.Harvested>();
+			foreach (var e in conversations.Where(e => e.NpcTemplateId is not { } t || knownTemplates.Contains(t)))
+			{
+				try
+				{
+					harvested.Add(new ConversationGraph.Harvested(e, [.. e.Packets.Select(BuildPacket)]));
+				}
+				catch (CodecParseException ex)
+				{
+					unstorable.Add($"{e.NpcName} ({e.NpcTemplateId}): {ex.Message[..Math.Min(ex.Message.Length, 160)]}");
+				}
+			}
 
 			var graph = ConversationGraph.Fold(harvested);
 			if (unknownTemplate > 0)
 				graph.Report.Add($"{unknownTemplate} walk(s) name an NPC template that is not imported - dropped (the world is pruned)");
+			foreach (var u in unstorable)
+				graph.Report.Add($"walk dropped, a screen no codec stores: {u}");
 
 			// The ids are derived from each row's identity, so a re-harvest of the same corpus reproduces them exactly
 			// and faolan.sql does not churn. Two rows hashing to one id is either the same screen twice (the fold

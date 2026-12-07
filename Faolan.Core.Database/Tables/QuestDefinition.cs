@@ -415,7 +415,12 @@ namespace Faolan.Core.Database.Tables
 		// Destroy a world object, and it takes a count: "Destroy Bowl of Set" (x7 separate goals in quest 13473),
 		// "Destroy the Wolves' Saddles" (count 2), "Destroy the Wolves' Weapons" (count 5). Distinct from Kill, whose
 		// target is an NPC template.
-		DestroyObject = 25
+		DestroyObject = 25,
+
+		// Escort the named NPC to safety. One goal: "Rescue the Missing Girl" (7656, quest 14780 "Abandoned in the
+		// Halls of Fear"), whose journal text reads "I must escort Hortensia to safety"; the goal is satisfied when
+		// she reaches the exit, not on the greeting that starts the walk.
+		Escort = 2
 	}
 
 	/// <summary>
