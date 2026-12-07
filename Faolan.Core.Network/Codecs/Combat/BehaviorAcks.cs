@@ -225,8 +225,11 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///         finisher and holds the Overhead key (Cunning Strike's finisher) for the combo's reuse time.
 		///     </para>
 		/// </remarks>
+		/// <param name="fatality">
+		///     The finisher a fatality on this swing plays, or null for an ordinary hit; see <see cref="FatalityMark" />.
+		/// </param>
 		public static BehaviorControlCenterIIR HitResultAck(byte[] rawPayload, uint instance, uint phase, uint victimHandle, uint damage, SwingDirection direction,
-			bool comboStep = false)
+			bool comboStep = false, FatalityMark? fatality = null)
 		{
 			var request = ParseRequest(rawPayload);
 			var args = request.Args.FromProtobuf<CommandMessage>();
@@ -235,8 +238,25 @@ namespace Faolan.Core.Network.Codecs.Combat
 				args.ComboAttackHits = 1;
 
 			return new BehaviorControlCenterIIR(instance, (ushort)(request.Seq + 1), (uint)BehaviorId.CombatMelee, args.ToProtobuf(),
-				HitResultBlock(victimHandle, damage, SwingDirectionCode(direction)));
+				HitResultBlock([], [new HitResult(victimHandle, damage, SwingDirectionCode(direction))], fatality: fatality));
 		}
+
+		/// <summary>
+		///     The two words that turn a killing swing's ack into a fatality: middle word 6 is the record id of the
+		///     client's <c>&lt;fatalitygroup&gt;</c> (RDB 1010219) and word 7 the 1-based position of the finisher in it.
+		///     The client plays that entry's paired attacker/victim animations.
+		/// </summary>
+		/// <remarks>
+		///     Every one of the 41 melee fatalities in the three local barbarian captures carries both (group ids
+		///     3964217-3964232, positions 1-3), and no ordinary swing does: across about 2,000 player acks word 6 is
+		///     zero everywhere else. All 41 also set bits 4 and 5 of word 2 (<c>0x30</c>), which <see cref="FatalityFlags" />
+		///     sends. Retail's ack goes out in one frame with the killer's Fatality self-buff 3385319 and a LookAtIIR
+		///     clearing the killer's selection, ahead of it (1-10 barbarian fr6544, 13-15 barbarian fr14388).
+		/// </remarks>
+		public readonly record struct FatalityMark(uint GroupId, uint Index);
+
+		/// <summary>Word 2 on a fatal ack: bits 4 and 5, set on all 41 captured fatal acks.</summary>
+		private const uint FatalityFlags = 0x30;
 
 		/// <summary>
 		///     The result block that closes a targeted-hit ack - 81 bytes in the one-target, one-result form:
@@ -293,16 +313,18 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     5    Command+0xD0   the swing's direction as an Abilities id: 769094 Upper Left, 769095 Upper Right,
 		///                         769099 Overhead. Zero on an NPC's swing, which has no ability to name.
 		///     6/7  Command+0x188 / +0x18C  one pair behind a presence test (vtable slot 0x9C) and a pair getter
-		///                         (slot 0xA0); four sightings, (0x003C7D4B, 2)
+		///                         (slot 0xA0): the fatality's group record id and finisher position, zero on every
+		///                         other swing (<see cref="FatalityMark" />)
 		///     </code>
 		/// </summary>
 		/// <remarks>
-		///     Words 3, 4, 6 and 7 are never read by the client. The class is AttackCommandMelee_c (RTTI off the vtable that
+		///     Words 3 and 4 are never read by the client. The class is AttackCommandMelee_c (RTTI off the vtable that
 		///     holds the reader); across all 68 of its virtual slots and every register-relative access in its own and its
-		///     base's address band those four are stored, echoed back onto the c2s wire and copied, but consumed by nothing.
-		///     Slot 0xA0 says the same for the 6/7 pair: Command_c and 34 sibling commands return (0, 0) from it, only the
-		///     five Attack commands return the field, and the combat module contains no call through that slot. They are
-		///     server-side values the client merely couriers.
+		///     base's address band those two are stored, echoed back onto the c2s wire and copied, but consumed by nothing.
+		///     The 6/7 pair is reached only through slot 0xA0, which Command_c and 34 sibling commands answer with (0, 0)
+		///     and only the five Attack commands answer with the field; no call through that slot sits in the combat
+		///     module, so its reader is elsewhere. What the pair carries is settled by the captures, not the reader: it is
+		///     the fatality's finisher (<see cref="FatalityMark" />).
 		///     <para>Word 1 must stay 1: it is the selector, and any other value changes the block's own length.</para>
 		/// </remarks>
 		private static readonly uint[] MiddleWords = [0, 1, 0, 0, 0, 0, 0, 0];
@@ -311,7 +333,7 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     Builds the block. Combat:Ranged closes it with one extra 0x00 - not a field, but the only difference between a
 		///     ranged and a melee tail of the same shape: 82 bytes against 81 with one result, 41 against 40 with none.
 		/// </summary>
-		internal static byte[] HitResultBlock(IReadOnlyList<uint> targets, IReadOnlyList<HitResult> results, bool ranged = false)
+		internal static byte[] HitResultBlock(IReadOnlyList<uint> targets, IReadOnlyList<HitResult> results, bool ranged = false, FatalityMark? fatality = null)
 		{
 			ArgumentNullException.ThrowIfNull(targets);
 			ArgumentNullException.ThrowIfNull(results);
@@ -321,7 +343,15 @@ namespace Faolan.Core.Network.Codecs.Combat
 			foreach (var target in targets)
 				s.WriteUInt32(EntityClass.Character).WriteUInt32(target);
 
-			foreach (var word in MiddleWords)
+			var middle = (uint[])MiddleWords.Clone();
+			if (fatality is { } mark)
+			{
+				middle[2] = FatalityFlags;
+				middle[6] = mark.GroupId;
+				middle[7] = mark.Index;
+			}
+
+			foreach (var word in middle)
 				s.WriteUInt32(word);
 
 			s.WriteUInt32(results.Count);
