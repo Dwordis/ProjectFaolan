@@ -39,8 +39,10 @@ namespace Faolan.Tests
 		}
 
 		// Laranga's 10286 greeting on Tortage (0x2A3FFF71, "Hail, I am Wall-Captain Laranga.") offers "[SHACKLES
-		// REMOVED]No slave irons, Laranga. Let me in." (1064) with no branch of its own; her other greetings with the same
-		// three buttons (0x5284AE6A among them) carry it, gated on 10320 completed and ungated, on to the letter that grants 10287.
+		// REMOVED]No slave irons, Laranga. Let me in." (1064); her other greetings with the same three buttons
+		// (0x5284AE6A among them) carry it, gated on 10320 completed and ungated, on to the letter that grants 10287.
+		// The 13-15 barbarian capture picked 1064 at this greeting itself and landed on that same letter, so the
+		// same-menu borrow and the greeting's own captured branch agree.
 		[Fact]
 		public async Task Laranga_ShacklesRemoved_TakesTheSameMenuGreetingsGatedBranches()
 		{
@@ -48,7 +50,7 @@ namespace Faolan.Tests
 			const uint tortageGreeting = 0x2A3FFF71;
 			const uint shacklesRemoved = 1064;
 
-			Assert.DoesNotContain(await repo.GetConversationEdges(tortageGreeting), e => e.OptionId == shacklesRemoved);
+			Assert.Contains(await repo.GetConversationEdges(tortageGreeting), e => e is { OptionId: shacklesRemoved, ToNodeId: 0x1D7A2BEE });
 			var lent = ConversationService.SameMenuBranches(await repo.GetSameOptionEdgesElsewhere(tortageGreeting, shacklesRemoved),
 				await repo.GetConversationContentKey(tortageGreeting));
 
