@@ -1387,7 +1387,7 @@ fr6561  s LookAtIIR  victim deselects
   (`FatalityService.MeleeKillDelay`). It is posed dead first: target drop, death pose, LimboDeath, then the burst and
   the DamageResult. The pose sits at the killer's position as of the ack (33 of 37 at distance 0.00).
 
-`CombatService.AnnounceFatality` rolls it on a lethal finisher (`FatalityService.ChooseMelee`: the level's chance,
+`CombatService.AnnounceFatality` rolls it on a lethal finisher (`FatalityService.ChooseMelee`: the levels' chance,
 then a group and entry), sends the first frame, and marks the victim `WorldEntity.BeingExecuted`, which keeps the
 world tick and every other hit off it; `ScheduleFatalityKill` lands the blow and the burst after the delay. A melee
 kill that was not announced is an ordinary death: the burst-only roll is for spell kills.
@@ -1399,7 +1399,7 @@ seconds. This timer is capped at 5 minutes."* That is implemented as `SummonTime
 `WorldEntity.DespawnAt`, which the tick fades (`TimedDespawn`) — one field carrying both the lifetime and its
 extension, clamped to the cap. The pet is NPC template **14580 "Frozen Hatred"**.
 
-**The roll comes from the client's data.** RDB **1010219** holds 58 `<fatalitygroup criteria="…">` records with 205
+**The roll starts from the client's data.** RDB **1010219** holds 58 `<fatalitygroup criteria="…">` records with 205
 real `<fatality fatalitychance="N" minlevel="M" …/>` entries (plus 3 dev rows at 9980%). `fatalitychance` is a
 straight **percent**, and its tiers map 1:1 onto `minlevel`:
 
@@ -1407,8 +1407,21 @@ straight **percent**, and its tiers map 1:1 onto `minlevel`:
 |---|---|---|---|---|---|---|
 | fatalitychance | 5% | 10% | 15% | 20% | 20% | 30% |
 
-so a character rolls the best tier its level qualifies for — `FatalityService.FatalityChancePercent`, gated by
-`FatalityBurstTests`.
+Retail fires more often than those tiers below level 30, and more often when the victim is below the killer's
+level. Over the 939 player killing blows in the retail corpus (`--report daily-kills`, with the gap taken at the
+moment of the kill):
+
+| killer level | victim at or above | victim below |
+|---|---|---|
+| 1–4 | 6 / 69 (8.7%) | 32 / 156 (20.5%) |
+| 5–29 | 40 / 305 (13.1%) | 64 / 367 (17.4%) |
+| all | 47 / 376 (12.5%) | 106 / 563 (18.8%) |
+
+Level 80 runs 11 / 42 (26%), on victims almost all ten or more levels below: the client's 30% tier, within the sample.
+The corpus has no player kills between levels 19 and 79. So the roll is the best tier the killer's level qualifies for,
+raised to the gap's measured rate (12% at or above, 19% below) — `FatalityService.FatalityChancePercent`, gated by
+`FatalityBurstTests`. The rate also varies by class far more than by level (a ranger 1 / 44, the level 1–5 necromancer
+and demonologist beach runs 22 / 65); that is not modelled.
 
 **The animation is client-side — the server's only lever is order.** Three things the corpus establishes:
 

@@ -230,6 +230,12 @@ namespace Faolan.Importer.Cli
 						if (lvl is > 0 and <= 80 && playerLevel == 0)
 							playerLevel = lvl;
 					}
+					else if (p.SubOpcode == NewLevelCodec.Opcode && p.TryParse(NewLevelCodec.Parse, out var ding)
+					         && playerHandles.Contains(ding.Instance) && ding.NewLevel is > 0 and <= 80)
+					{
+						// Retail announces a ding with NewLevelIIR; the Level stat alone is not pushed on every one.
+						levelAt.Add((i, ding.NewLevel));
+					}
 					else if (p.SubOpcode == StatCodec.Opcode && p.TryParse(StatCodec.Parse, out var stat))
 					{
 						if (stat.StatId == (uint)CharacterStatId.Level && playerHandles.Contains(stat.Handle) && stat.Value is > 0 and <= 80)
@@ -306,7 +312,9 @@ namespace Faolan.Importer.Cli
 					}
 				}
 
-				if (moves69.Count == 0 && moves70.Count == 0 && fatalities.Count == 0)
+				// Every capture with a death stays in: one whose kills produced no fatality and no counter push is still
+				// evidence for the fatality rate, and dropping it would bias that rate upward.
+				if (deaths.Count == 0 && fatalities.Count == 0)
 					continue;
 
 				// The direct measurement, with no death pairing involved. A 1000069 bump and the fatality buffs on the
@@ -375,7 +383,8 @@ namespace Faolan.Importer.Cli
 					if (dmg.Length == 0)
 						dmg = "-";
 					var lvl = npcLevel.TryGetValue(actor, out var l) ? (int)l : -1;
-					var gap = playerLevel > 0 && lvl >= 0 ? (int)playerLevel - lvl : int.MinValue;
+					var lvlNow = levelAt.Where(x => x.Index <= index).Select(x => (uint?)x.Level).LastOrDefault() ?? playerLevel;
+					var gap = lvlNow > 0 && lvl >= 0 ? (int)lvlNow - lvl : int.MinValue;
 					var name = npcName.GetValueOrDefault(actor) ?? $"0x{actor:X}";
 					var c69 = by69.TryGetValue(index, out var d69) ? $"+69({d69})" : "";
 					var c70 = by70.TryGetValue(index, out var d70) ? $"+70({d70})" : "";
@@ -389,7 +398,6 @@ namespace Faolan.Importer.Cli
 					var fight = (damageLog.GetValueOrDefault(actor) ?? []).Where(e => e.Index <= index + 5).ToList();
 					var blow = fight.Count == 0 ? "?" : fight[^1].Kind == 'M' ? (playerHandles.Contains(fight[^1].Attacker) ? "M" : "m") : (playerHandles.Contains(fight[^1].Attacker) ? $"S{fight[^1].Spell}" : $"s{fight[^1].Spell}");
 					var playerHits = fight.Count(e => playerHandles.Contains(e.Attacker));
-					var lvlNow = levelAt.Where(l => l.Index <= index).Select(l => (uint?)l.Level).LastOrDefault() ?? playerLevel;
 					var outcome = $"pl{lvlNow} kb={blow,-9} hits={playerHits,-2} " + (foughtBack ? "hitP " : "") + (loot ? "loot " : "") + (fatal ? "FATAL " : "") + (quest ? "quest" : "");
 					Console.WriteLine($"    #{index,-6} {name,-28} lvl {(lvl < 0 ? "?" : lvl.ToString()),-3} gap {(gap == int.MinValue ? "?" : gap.ToString()),-4} dmg {dmg,-3} {c69,-10} {c70,-10} {outcome}");
 

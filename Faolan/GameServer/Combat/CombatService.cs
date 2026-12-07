@@ -492,7 +492,7 @@ namespace Faolan.GameServer.Combat
 
 			var character = client.Session.Character;
 			var (mainHand, offHand) = await _stats.GetEquippedWeaponCategories(character.Id);
-			if (FatalityService.ChooseMelee(character.Level, mainHand, offHand, Random.Shared) is not { } pick)
+			if (FatalityService.ChooseMelee(character.Level, victim.Level, mainHand, offHand, Random.Shared) is not { } pick)
 				return null;
 
 			victim.BeingExecuted = true;

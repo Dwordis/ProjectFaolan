@@ -32,8 +32,8 @@ namespace Faolan.GameServer.Combat
 	///         that procs on a fatality is an imported row rather than an edit to this file.
 	///     </para>
 	///     <para>
-	///         The roll is the client's own: RDB 1010219 gives <c>fatalitychance</c> as a percent, tiered by
-	///         <c>minlevel</c> - see <see cref="FatalityChancePercent" />.
+	///         The roll starts from the client's RDB 1010219 tiers (<c>fatalitychance</c> by <c>minlevel</c>) and is
+	///         raised to the rate retail shows for the killer-to-victim level gap - see <see cref="FatalityChancePercent" />.
 	///     </para>
 	///     <para>
 	///         A melee fatality starts earlier, at the killing combo finisher's ack, because that is where the client
@@ -74,30 +74,45 @@ namespace Faolan.GameServer.Combat
 			_spellEffects = spellEffects;
 		}
 
+		/// <summary>The chance on a victim at or above the killer's level, measured on retail below level 30.</summary>
+		public const int AtOrAboveChancePercent = 12;
+
+		/// <summary>The chance on a victim below the killer's level, measured on retail below level 30.</summary>
+		public const int BelowChancePercent = 19;
+
 		/// <summary>
-		///     How often a killing blow is a fatality.
+		///     How often a killing blow on a victim of <paramref name="victimLevel" /> is a fatality for a killer of
+		///     <paramref name="killerLevel" />: the client's level tier, raised to the rate retail shows for the level gap.
 		/// </summary>
 		/// <remarks>
 		///     <para>
-		///         Retail gates it on the client's fatality groups (RDB 1010219): each <c>fatalitygroup</c> lists
-		///         <c>fatality</c> entries whose <c>fatalitychance</c> is a straight percent. Across the 58 groups and
-		///         205 real entries (3 dev rows at 9980% excluded) <c>minlevel</c> maps onto chance exactly:
+		///         The client's fatality groups (RDB 1010219) list <c>fatality</c> entries whose <c>fatalitychance</c> is a
+		///         straight percent. Across the 58 groups and 205 real entries (3 dev rows at 9980% excluded)
+		///         <c>minlevel</c> maps onto chance exactly:
 		///     </para>
 		///     <code>
 		///     minlevel  1 -> 5%     minlevel 30 -> 15%     minlevel 80 -> 30%
 		///     minlevel  5 -> 10%    minlevel 40/60 -> 20%
 		///     </code>
 		///     <para>
-		///         So the best a character qualifies for rises with level, which is what this returns. The group is
-		///         chosen by <c>criteria</c> (weapon or stance: 23 = 1H-Sword family, 24 = 1H-Axe, 27 = stealth 1hb,
-		///         30 = stealth dual-dagger, ...), which only picks which animation plays - client-side either way -
-		///         and the captures show casters getting fatalities with no weapon group at all. Level alone drives the
-		///         roll.
+		///         Retail fires more often than those tiers below level 30, and more often on a victim below the killer's
+		///         level. Over the 939 player killing blows in the retail corpus (<c>--report daily-kills</c>, the level
+		///         gap taken at the moment of the kill): a victim at or above the killer's level is a fatality 47/376 times
+		///         (12.5%), one below it 106/563 (18.8%); at levels 1-4 that is 6/69 against 32/156, at 5-29 40/305 against
+		///         64/367. Level 80 runs 11/42 (26%), on victims almost all ten or more levels below, which is the client's
+		///         30% tier within the sample. So the tier is the floor and the gap's measured rate
+		///         (<see cref="AtOrAboveChancePercent" />, <see cref="BelowChancePercent" />) lifts it; the corpus has no
+		///         kills between levels 19 and 79. A victim of unknown level (0) counts as at the killer's level.
+		///     </para>
+		///     <para>
+		///         The group is chosen by <c>criteria</c> (weapon or stance: 23 = 1H-Sword family, 24 = 1H-Axe, 27 = stealth
+		///         1hb, 30 = stealth dual-dagger, ...), which only picks which animation plays - client-side either way -
+		///         and the captures show casters getting fatalities with no weapon group at all.
 		///     </para>
 		/// </remarks>
-		public static int FatalityChancePercent(uint level)
+		public static int FatalityChancePercent(uint killerLevel, uint victimLevel)
 		{
-			return level switch
+			var tier = killerLevel switch
 			{
 				>= 80 => 30,
 				>= 40 => 20,
@@ -105,10 +120,14 @@ namespace Faolan.GameServer.Combat
 				>= 5 => 10,
 				_ => 5
 			};
+			var gap = victimLevel != 0 && victimLevel < killerLevel
+				? BelowChancePercent
+				: AtOrAboveChancePercent;
+			return Math.Max(tier, gap);
 		}
 
 		/// <summary>
-		///     A killing blow landed: rolls the fatality chance for the killer's level and, when it hits, emits the
+		///     A killing blow landed: rolls the fatality chance for the killer's and the victim's levels and, when it hits, emits the
 		///     burst on the killer (both Fatality buffs) plus whatever the killer's own live buffs arm on a fatality.
 		/// </summary>
 		/// <param name="killerEntity">
@@ -116,7 +135,7 @@ namespace Faolan.GameServer.Combat
 		/// </param>
 		public async Task OnKill(INetworkClient killer, WorldEntity? killerEntity, WorldEntity victim)
 		{
-			var chance = FatalityChancePercent(killer.Session.Character.Level);
+			var chance = FatalityChancePercent(killer.Session.Character.Level, victim.Level);
 			if (Random.Shared.Next(100) >= chance)
 				return;
 
@@ -124,13 +143,13 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     Whether a killing combo finisher is a fatality, and which execution it plays: the level's chance, then a
+		///     Whether a killing combo finisher is a fatality, and which execution it plays: the levels' chance, then a
 		///     finisher the wielded weapons and the level qualify for (<see cref="FatalityGroups.Choose" />). Null for an
 		///     ordinary kill, and always for a wielder no group covers.
 		/// </summary>
-		public static FatalityGroups.Pick? ChooseMelee(uint level, uint? mainHandCategory, uint? offHandCategory, Random random)
+		public static FatalityGroups.Pick? ChooseMelee(uint level, uint victimLevel, uint? mainHandCategory, uint? offHandCategory, Random random)
 		{
-			return random.Next(100) < FatalityChancePercent(level)
+			return random.Next(100) < FatalityChancePercent(level, victimLevel)
 				? FatalityGroups.Choose(mainHandCategory, offHandCategory, level, random)
 				: null;
 		}

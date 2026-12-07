@@ -51,22 +51,26 @@ namespace Faolan.Tests
 			Assert.Equal(791221u, FatalityService.FatalityBuffB);
 		}
 
-		// The roll, from the client's own fatality groups (RDB 1010219): fatalitychance is a percent and its tiers map
-		// 1:1 onto minlevel - 1 -> 5%, 5 -> 10%, 30 -> 15%, 40/60 -> 20%, 80 -> 30% across the 58 groups / 205 real
-		// entries. A character rolls the best tier its level qualifies for.
+		// The roll: the client's own fatality tiers (RDB 1010219: fatalitychance by minlevel, 1 -> 5%, 5 -> 10%, 30 ->
+		// 15%, 40/60 -> 20%, 80 -> 30%) as the floor, raised to the rate the retail corpus shows for the level gap -
+		// 12% on a victim at or above the killer's level, 19% on one below it (47/376 and 106/563 player killing blows,
+		// `--report daily-kills`). A victim of unknown level (0) counts as level with the killer.
 		[Theory]
-		[InlineData(1u, 5)]
-		[InlineData(4u, 5)]
-		[InlineData(5u, 10)]
-		[InlineData(29u, 10)]
-		[InlineData(30u, 15)]
-		[InlineData(40u, 20)]
-		[InlineData(60u, 20)]
-		[InlineData(79u, 20)]
-		[InlineData(80u, 30)]
-		public void FatalityChance_FollowsTheClientTiers(uint level, int expected)
+		[InlineData(1u, 1u, 12)]
+		[InlineData(4u, 6u, 12)]
+		[InlineData(4u, 3u, 19)]
+		[InlineData(10u, 0u, 12)]
+		[InlineData(16u, 15u, 19)]
+		[InlineData(29u, 29u, 12)]
+		[InlineData(30u, 30u, 15)]
+		[InlineData(30u, 25u, 19)]
+		[InlineData(40u, 30u, 20)]
+		[InlineData(79u, 80u, 20)]
+		[InlineData(80u, 80u, 30)]
+		[InlineData(80u, 20u, 30)]
+		public void FatalityChance_IsTheClientTierRaisedToTheRetailGapRate(uint killerLevel, uint victimLevel, int expected)
 		{
-			Assert.Equal(expected, FatalityService.FatalityChancePercent(level));
+			Assert.Equal(expected, FatalityService.FatalityChancePercent(killerLevel, victimLevel));
 		}
 
 		// A Fatality row's 53051 elements are a candidate registry, not a "when this lands, also run X" list, so the
