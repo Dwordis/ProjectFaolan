@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -562,7 +562,7 @@ namespace Faolan.GameServer.Quest
 			if (!_graphs.TryGetValue(npcTemplateId, out var graph))
 				_graphs[npcTemplateId] = graph = await _npcs.GetConversationGraph(npcTemplateId);
 
-			return DialogueGatedGrants(graph.Entries, graph.Edges, context.Quests, context.Character.MapId);
+			return DialogueGatedGrants(graph.Entries, graph.Edges, context.Quests, context.Character.MapId, context.Character);
 		}
 
 		/// <summary>
@@ -577,7 +577,7 @@ namespace Faolan.GameServer.Quest
 		///     harvest gap leaves the marker as the line rule decides rather than darkening it.
 		/// </remarks>
 		internal static IReadOnlySet<uint> DialogueGatedGrants(ConversationEntry[] entries, IReadOnlyCollection<ConversationEdge> edges,
-			IReadOnlyCollection<CharacterQuest> quests, uint? mapId)
+			IReadOnlyCollection<CharacterQuest> quests, uint? mapId, Character? character = null)
 		{
 			var graph = new DialogueGraph(entries, edges);
 
@@ -593,7 +593,7 @@ namespace Faolan.GameServer.Quest
 					openings.Add(opening.NodeId);
 			}
 
-			everything.ExceptWith(Walk(openings, graph, quests));
+			everything.ExceptWith(Walk(openings, graph, quests, character));
 			return everything;
 		}
 
@@ -656,8 +656,10 @@ namespace Faolan.GameServer.Quest
 			private const string OptionCategoryPrefix = "50001:";
 		}
 
-		// Null `quests` walks every branch, gated or not: what the dialogue can give under any quest state.
-		private static HashSet<uint> Walk(IEnumerable<uint> roots, DialogueGraph graph, IReadOnlyCollection<CharacterQuest>? quests)
+		// Null `quests` walks every branch, gated or not: what the dialogue can give under any quest state, to any
+		// player. With `quests` the walk is the player's own, so a branch gated on another kind of player is not taken.
+		private static HashSet<uint> Walk(IEnumerable<uint> roots, DialogueGraph graph, IReadOnlyCollection<CharacterQuest>? quests,
+			Character? character = null)
 		{
 			var grants = new HashSet<uint>();
 			var seen = new HashSet<uint>();
@@ -667,8 +669,11 @@ namespace Faolan.GameServer.Quest
 				if (!seen.Add(node))
 					continue;
 
-				foreach (var branches in graph.OptionsOf(node))
+				foreach (var option in graph.OptionsOf(node))
 				{
+					var branches = quests == null
+						? option
+						: ConversationService.ForPlayer(option, character);
 					IEnumerable<ConversationEdge> taken = quests == null || branches.Length == 1
 						? branches
 						: [ConversationService.PickByLatestQuest(branches, quests) ?? Array.Find(branches, e => e.ConditionQuestId == null)];
