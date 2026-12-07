@@ -30,9 +30,9 @@ namespace Faolan.Tests
 		private static readonly Dictionary<string, (int Calls, string Why)> Writers = new()
 		{
 			["Faolan/GameServer/Economy/EconomyOutbound.cs"] =
-				(3, "THE choke point itself (GrantItemToBackpack) + TakeItemsFromInventory's per-step clear + "
-				    + "RemoveItemFromBackpack's bag clear (a clear cannot introduce an item, so it cannot tick a collect "
-				    + "goal). The only file allowed to write a GRANT. It was GameServerListener.Outbound.cs until #826 moved "
+				(4, "THE choke point itself (GrantItemToBackpack) + TakeItemsFromInventory's per-step clear + "
+				    + "RemoveItemFromBackpack's bag clear + ConsumeFromBackpack's clear of the last one in a stack (a clear "
+				    + "cannot introduce an item, so it cannot tick a collect goal). The only file allowed to write a GRANT. It was GameServerListener.Outbound.cs until #826 moved "
 				    + "the economy wire off the listener; the choke point moved with it, the rule did not, and the removal "
 				    + "followed in #928 item 5."),
 
