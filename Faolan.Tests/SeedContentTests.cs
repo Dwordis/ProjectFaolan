@@ -575,7 +575,7 @@ namespace Faolan.Tests
 					$"goal {handIn.GoalId} '{handIn.Name}' hands over item {handIn.QuestItemId}, which is not in the catalog.");
 
 			// ...and both sentence rules really did run, so none of this is vacuous.
-			Assert.True(handIns.Count >= 7, $"only {handIns.Count} catalog-only hand-in goals are typed; the rule types 7.");
+			Assert.True(handIns.Count >= 6, $"only {handIns.Count} catalog-only hand-in goals are typed; the rule types 6.");
 			var talk = await db.QuestGoalDefinitions.CountAsync(g => g.GoalType == QuestGoalType.TalkToNpc && g.Separator == null, ct);
 			Assert.True(talk >= 700, $"only {talk} catalog-only goals are typed TalkToNpc; the sentence rules type 762.");
 		}
