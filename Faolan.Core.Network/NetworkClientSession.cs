@@ -167,9 +167,9 @@ namespace Faolan.Core.Network
 		// trigger (ClientLoadingDone, StartScript, Move, IntroDone) so each chunk is sent in order.
 		int CreateWorldChunkIndex { get; set; }
 
-		// Monotonic counter stamped as field3 (the "phase") into each NormalAttack BehaviorControlCenter ack. In the
-		// capture it increments by 1 per player swing-ack; the client uses it to sequence the behaviour responses.
-		int NormalAttackAckPhase { get; set; }
+		// The player's behaviour command numbers (CommandMessage field 3): one counter for the acks of the client's
+		// requests and the records the server starts on the player. See BehaviorCommandNumbers.
+		BehaviorCommandNumbers Commands { get; }
 
 		// The last melee swing ack this server sent: the client's command id and the ack's tail. A combo finisher's
 		// completion report is answered with that tail re-sent (BehaviorAcks.ComboCompletionAck).
@@ -416,7 +416,7 @@ namespace Faolan.Core.Network
 		public byte[] PendingCastArgs { get; set; } = null!;
 
 		public int CreateWorldChunkIndex { get; set; }
-		public int NormalAttackAckPhase { get; set; }
+		public BehaviorCommandNumbers Commands { get; } = new();
 		public uint LastMeleeAckCommandId { get; set; }
 		public byte[]? LastMeleeAckTail { get; set; }
 		public uint? ActiveComboId { get; set; }
