@@ -582,14 +582,17 @@ namespace Faolan.GameServer.Combat
 		private const int SpellCritRollScale = 10000;
 
 		/// <summary>
-		///     The unarmed swing (Interact action 0x11, empty main hand; behavior TypeIds 1089xx, ability id in the
-		///     tail). Retail's complete reply to an air swing is the plain echo-ack with no result block (combat capture
-		///     2026-06-12).
+		///     The unarmed swing (behaviour 0x11, empty main hand; behavior TypeIds 1089xx, ability id in the tail). An
+		///     air swing - no target, out of reach - is answered with the plain echo-ack and nothing more. A landed swing
+		///     is answered with the same hit ack an armed swing gets, under the unarmed behaviour id: the result block
+		///     naming the victim and each cleave secondary, with the request's direction ability echoed in middle word 5
+		///     (1-5 ranger fr6947 -> fr6949, Overhead 769099 and result type 0xCB).
 		/// </summary>
 		/// <remarks>
-		///     Retail acks a landed unarmed swing with the same result block as an armed one, secondaries included (the
-		///     local captures carry them; <c>--report melee-splash</c> reads them). This path still sends the bare echo and
-		///     reuses the armed damage resolution, which is unverified against those acks.
+		///     The damage is the unarmed ability's level-based figure (<see cref="CombatResolver.ResolveSpellDamage" />),
+		///     met by the defender's guard against the swing's arc as an armed swing's is; only the ack's shape is pinned
+		///     to the captured swings, not the number. A completion report the client sends after the ack is answered by
+		///     <see cref="SendComboCompletion" />, which re-sends this ack's tail.
 		/// </remarks>
 		public async Task SendUnarmedAttackResponse(INetworkClient client, byte[] rawPayload, uint mode, uint targetHandle)
 		{
@@ -597,30 +600,51 @@ namespace Faolan.GameServer.Combat
 				return;
 
 			var instance = client.Session.Character.Id;
-			await SendWorldPacket(client, BehaviorControlCenterCodec.Build(BehaviorAcks.EchoAck(rawPayload, instance, mode)));
 
-			// An unarmed swing reaches no further than an armed one. Unlike the armed path the echo-ack has already
-			// gone out above (retail's whole reply to an unarmed air swing is that ack), so an out-of-reach swing needs
-			// nothing further sent - it is already indistinguishable from an air swing.
+			// An unarmed swing reaches no further than an armed one; out of reach it is indistinguishable from an air
+			// swing.
 			targetHandle = SwingTarget(client, targetHandle);
 			var hasEnemyTarget = targetHandle != 0 && targetHandle != instance;
 			var breakable = hasEnemyTarget ? _destructibles.Resolve(client, targetHandle) : null;
+			var abilityId = BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail);
 			if (breakable != null)
 			{
+				// No capture holds an unarmed swing at a destructible, so it keeps the echo-ack and hits the object.
+				await SendMeleeAck(client, mode, BehaviorAcks.EchoAck(rawPayload, instance, mode));
 				if (_destructibles.CanHit(client, breakable))
-					await _destructibles.Hit(client, breakable, DestructibleService.WireDamage((uint)CombatResolver.ResolveSpellDamage(
-						BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail), client.Session.Character.Level)));
+					await _destructibles.Hit(client, breakable, DestructibleService.WireDamage((uint)CombatResolver.ResolveSpellDamage(abilityId, client.Session.Character.Level)));
 				return;
 			}
 
 			if (!hasEnemyTarget || !WithinMeleeReach(client, targetHandle))
+			{
+				await SendMeleeAck(client, mode, BehaviorAcks.EchoAck(rawPayload, instance, mode));
 				return;
+			}
 
-			// The unarmed swing's ability id is the last word of the request's behaviour tail - an opaque region at the
-			// codec, read by name through BehaviorTailScan rather than by offset here.
-			var abilityId = BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail);
-			var damage = (uint)CombatResolver.ResolveSpellDamage(abilityId, client.Session.Character.Level);
-			await SendSwingDamage(client, instance, targetHandle, damage);
+			var attackerEntity = _sim.PlayerWorldEntity(client);
+			attackerEntity?.LastCombatAt = DateTimeOffset.UtcNow; // attacking -> in combat (halts HP/mana regen)
+			var swingDamage = (uint)CombatResolver.ResolveSpellDamage(abilityId, client.Session.Character.Level);
+
+			// The swing's direction is the ability the request names; a request naming none is an Overhead swing, the
+			// zone the captured unarmed swings all came from.
+			var direction = CombatShieldRose.DirectionFor(abilityId) ?? SwingDirection.Overhead;
+			var arc = CombatShieldRose.ArcOf(direction);
+			WorldEntity? defenderEntity = null;
+			if (attackerEntity != null && _sim.World.ZoneForEntity(attackerEntity).TryGet(targetHandle, out var defender))
+				defenderEntity = defender;
+
+			var damage = CombatShieldRose.ApplyArcMitigation(swingDamage, defenderEntity?.ShieldDistribution ?? 0, arc, defenderEntity?.IsPlayer == true);
+			// The primary rolls no crit, so neither do its secondaries.
+			var splash = ResolveSplash(client, targetHandle, swingDamage, arc, criticalRating: null, criticalDamageRating: 0);
+
+			await SendMeleeAck(client, mode, BehaviorAcks.HitResultAck(rawPayload, instance, mode, targetHandle, damage * VitalsWireScale, direction,
+				splash: [.. splash.Select(s => new BehaviorAcks.SplashHit(s.Victim.Handle, s.Damage * VitalsWireScale))],
+				behavior: BehaviorId.CombatUnarmed, directionAbility: CombatShieldRose.DirectionFor(abilityId) is null ? 0 : abilityId));
+
+			await SendDamageNumber(client, targetHandle, instance, damage, DamageSchool.Crushing); // player physical melee
+			await ApplyDamage(client, targetHandle, (int)damage, $"unarmed from 0x{instance:X8}", fatality: false);
+			await ApplySplash(client, instance, splash);
 		}
 
 		/// <summary>
@@ -1281,19 +1305,6 @@ namespace Faolan.GameServer.Combat
 			return vitals == null
 				? Task.CompletedTask
 				: SendStatDamage(client, npcHandle, vitals.Health, -damage, SpellDamageStatId, casterHandle, spellId); // already a base id - see the remarks
-		}
-
-		// The hit side of a swing: DamageResultIIR + the target's live-vitals application (the retail post-ack pair of
-		// the armed swing path).
-		private async Task SendSwingDamage(INetworkClient client, uint instance, uint targetHandle, uint damage)
-		{
-			await SendDamageNumber(client, targetHandle, instance, damage, DamageSchool.Crushing); // player physical melee
-
-			await ApplyDamage(client, targetHandle, (int)damage, $"melee from 0x{instance:X8}", fatality: false);
-
-			// Cleave: the swing also hits the hostile NPCs in front of the attacker, for their reduced share. The unarmed
-			// swing rolls no crit and meets no guard on its primary, so its secondaries do neither.
-			await ApplySplash(client, instance, ResolveSplash(client, targetHandle, damage, arc: null, criticalRating: null, criticalDamageRating: 0));
 		}
 
 		/// <summary>

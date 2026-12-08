@@ -32,9 +32,12 @@ See also `docs/re/quests-and-combat.md`.
    `SendNormalAttackResponse`), then `DamageResultIIR
    (0xFEC4158A)` + the target's vitals application. No `EnergyIIR (0x40749B8A)` follows: it carries the sprint
    pool, not stamina, and loading a stamina value into the client's pool empties the sprint bar (`EnergyCodec`).
-4. **Targeted unarmed damage**: retail acks a landed unarmed swing with the same result block as an armed one
-   (the local captures carry them, secondaries included; `--report melee-splash` counts them). The server still
-   sends the unarmed swing the bare echo-ack and resolves its damage through the armed path.
+4. **Targeted unarmed hits** get the same result-block ack under their own behaviour id, `0x11`, in place of the
+   echo-ack, with the request's direction ability echoed in middle word 5 (`SendUnarmedAttackResponse`; 1-5 ranger
+   fr6947 -> fr6949: Overhead 769099, result type `0xCB`), then the `DamageResultIIR` and the vitals application.
+   A completion report (seq `0x0002`) that follows is answered with the seq-`0x000F` completion, re-sending the
+   ack's tail, as for a combo finisher (fr6966 -> fr6971; `BehaviorAcks.ComboCompletionAck`).
+   [V3: BehaviorAcksTests.UnarmedHitAck_MatchesRetail]
 5. Equip moves (0x09) ack with the identity-block variant + a 0x201C record - `docs/subsystems/inventory.md`.
 
 The `B2 90 80 5C 29 E6 27 CA` 8-byte sequence is the standard null-identity filler wherever an item
@@ -342,8 +345,8 @@ The four-secondary row rests on 11 swings. The shipped tweak `Combat_{PvE,PvP}Da
 this number: the client registers it and never reads it (`TweakGlobals`: reads=0 on both).
 [V3: CombatResolverTests.Splash_TakesAShrinkingShareOfTheSwing]
 
-The unarmed swing's secondaries take the same share, with no crit or guard (its primary has neither); its ack is still
-the bare echo, not the listed form.
+The unarmed swing's secondaries take the same share and meet their own guard; they roll no crit, because its primary
+does not. Its ack lists them the same way.
 
 Reach and half-angle are **provisional**: no shipped number states either (the tweak table carries no melee
 arc/reach entry — `TWK_Selection_Radius` 10 is targeting, not damage). 8 u and ±60° are sized off
@@ -434,8 +437,8 @@ bug on our side.
 **Every melee path has to go through it**:
 
 - the armed swing (`SendNormalAttackResponse`),
-- the **unarmed** swing (`SendUnarmedAttackResponse`) — the only caller of `SendSwingDamage`, so without the
-  check a bare-handed player could kill anything selectable at any distance,
+- the **unarmed** swing (`SendUnarmedAttackResponse`) — without the check a bare-handed player could kill anything
+  selectable at any distance,
 - the **combo finisher**, which is a separate op in the inbound handler; `SendNormalAttackResponse` returns
   whether the swing landed and the finisher rides that, so a refused swing does not deliver the combo's spell.
   (The combo's *step* tracking still advances on a miss: the client counts the step it pressed either way, and

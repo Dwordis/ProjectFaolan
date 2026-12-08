@@ -143,6 +143,12 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///         swing, so the finisher has always landed by the time the report arrives and the completion is the
 		///         truthful answer.
 		///     </para>
+		///     <para>
+		///         An unarmed swing reports the same way (<c>Combat:Unarmed</c>, 1-5 ranger fr6966 -> fr6971), and its
+		///         answer is the same completion under its own behaviour id, except that the unarmed report carries no
+		///         <c>anim_random</c> and neither does retail's answer. So <c>anim_random</c> is refreshed only on a report
+		///         that carries one.
+		///     </para>
 		/// </remarks>
 		/// <param name="ackTail">
 		///     The tail of the ack this server sent for the finisher, or null for one it did not just ack (none is
@@ -153,7 +159,8 @@ namespace Faolan.Core.Network.Codecs.Combat
 		{
 			var request = ParseRequest(rawPayload);
 			var args = request.Args.FromProtobuf<CommandMessage>();
-			args.AnimRandom = animRandom;
+			if (args.ShouldSerializeAnimRandom())
+				args.AnimRandom = animRandom;
 			args.Flags |= CompletedFlag;
 
 			return new BehaviorControlCenterIIR(instance, CompletionSeq, request.BehaviorId, args.ToProtobuf(), ackTail ?? HitResultBlock([], []));
@@ -236,8 +243,18 @@ namespace Faolan.Core.Network.Codecs.Combat
 		///     The swing's secondary victims, each with its own damage on the wire scale, nearest first. They follow the
 		///     primary's result in the same order, and the block's target list names them; see <see cref="SplashHit" />.
 		/// </param>
+		/// <param name="behavior">
+		///     The attack command being answered: <see cref="BehaviorId.CombatMelee" />, or
+		///     <see cref="BehaviorId.CombatUnarmed" />, whose landed swing retail answers with the same block under its own
+		///     id (1-5 ranger fr6949).
+		/// </param>
+		/// <param name="directionAbility">
+		///     Middle word 5, the direction ability the request named, echoed; zero leaves it unnamed. A fatality always
+		///     names its direction's ability, whatever this says.
+		/// </param>
 		public static BehaviorControlCenterIIR HitResultAck(byte[] rawPayload, uint instance, uint phase, uint victimHandle, uint damage, SwingDirection direction,
-			bool comboStep = false, FatalityMark? fatality = null, bool destructible = false, IReadOnlyList<SplashHit>? splash = null)
+			bool comboStep = false, FatalityMark? fatality = null, bool destructible = false, IReadOnlyList<SplashHit>? splash = null,
+			BehaviorId behavior = BehaviorId.CombatMelee, uint directionAbility = 0)
 		{
 			var request = ParseRequest(rawPayload);
 			var args = request.Args.FromProtobuf<CommandMessage>();
@@ -253,9 +270,9 @@ namespace Faolan.Core.Network.Codecs.Combat
 			splash ??= [];
 			List<HitResult> results = [primary, .. splash.Select(s => new HitResult(s.VictimHandle, s.Damage, SwingDirectionCode(direction)))];
 
-			return new BehaviorControlCenterIIR(instance, (ushort)(request.Seq + 1), (uint)BehaviorId.CombatMelee, args.ToProtobuf(),
+			return new BehaviorControlCenterIIR(instance, (ushort)(request.Seq + 1), (uint)behavior, args.ToProtobuf(),
 				HitResultBlock([.. splash.Select(s => s.VictimHandle)], results, fatality: fatality,
-					directionAbility: fatality is null ? 0 : DirectionAbility(direction)));
+					directionAbility: fatality is null ? directionAbility : DirectionAbility(direction)));
 		}
 
 		/// <summary>
