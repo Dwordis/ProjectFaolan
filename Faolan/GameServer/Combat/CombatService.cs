@@ -586,9 +586,8 @@ namespace Faolan.GameServer.Combat
 		///     (1-5 ranger fr6947 -> fr6949, Overhead 769099 and result type 0xCB).
 		/// </summary>
 		/// <remarks>
-		///     The damage is the unarmed ability's level-based figure (<see cref="CombatResolver.ResolveSpellDamage" />),
-		///     met by the defender's guard against the swing's arc as an armed swing's is; only the ack's shape is pinned
-		///     to the captured swings, not the number. A completion report the client sends after the ack is answered by
+		///     The damage is the measured punch (<see cref="CombatResolver.ResolveUnarmedDamage" />), met by the
+		///     defender's guard against the swing's arc as an armed swing's is. A completion report the client sends after the ack is answered by
 		///     <see cref="SendComboCompletion" />, which re-sends this ack's tail.
 		/// </remarks>
 		public async Task SendUnarmedAttackResponse(INetworkClient client, byte[] rawPayload, uint mode, uint targetHandle)
@@ -610,7 +609,7 @@ namespace Faolan.GameServer.Combat
 				// No capture holds an unarmed swing at a destructible, so it keeps the echo-ack and hits the object.
 				await SendMeleeAck(client, mode, BehaviorAcks.EchoAck(rawPayload, instance, phase));
 				if (_destructibles.CanHit(client, breakable))
-					await _destructibles.Hit(client, breakable, DestructibleService.WireDamage((uint)CombatResolver.ResolveSpellDamage(abilityId, client.Session.Character.Level)));
+					await _destructibles.Hit(client, breakable, DestructibleService.WireDamage((uint)CombatResolver.ResolveUnarmedDamage(client.Session.Character.Level)));
 				return;
 			}
 
@@ -622,7 +621,7 @@ namespace Faolan.GameServer.Combat
 
 			var attackerEntity = _sim.PlayerWorldEntity(client);
 			attackerEntity?.LastCombatAt = DateTimeOffset.UtcNow; // attacking -> in combat (halts HP/mana regen)
-			var swingDamage = (uint)CombatResolver.ResolveSpellDamage(abilityId, client.Session.Character.Level);
+			var swingDamage = (uint)CombatResolver.ResolveUnarmedDamage(client.Session.Character.Level);
 
 			// The swing's direction is the ability the request names; a request naming none is an Overhead swing, the
 			// zone the captured unarmed swings all came from.

@@ -26,11 +26,19 @@ namespace Faolan.Importer.Cli
 			// Why a block failed to parse, so a gap in the decode is visible rather than silently dropped.
 			var failures = new Dictionary<string, int>(StringComparer.Ordinal);
 			int acks = 0, unparsed = 0, multi = 0, primaryNotFirst = 0;
+			// Per capture and attacker, the selected target's damage on unarmed against armed swings.
+			var byWeapon = new Dictionary<(string Capture, uint Attacker), (List<double> Unarmed, List<double> Armed)>();
 
 			foreach (var c in captures)
 			{
 				// One swing can reach a dump twice (a resent frame); count each ack once.
 				var seen = new HashSet<string>(StringComparer.Ordinal);
+				// The capture's own players: the actors of the swing requests the client sent.
+				var players = new HashSet<uint>();
+				foreach (var p in c.Packets)
+					if (p is { IsDownload: false, IsIirCarrier: true, SubOpcode: BehaviorControlCenterCodec.Opcode } && p.TryParse(BehaviorControlCenterCodec.Parse, out var up))
+						players.Add(up.Actor);
+
 				foreach (var p in c.Packets)
 				{
 					if (p is not { IsDownload: true, IsIirCarrier: true, SubOpcode: BehaviorControlCenterCodec.Opcode })
@@ -73,6 +81,12 @@ namespace Faolan.Importer.Cli
 					if (!primaries.TryGetValue(key, out var lists))
 						primaries[key] = lists = ([], []);
 					(block.Results.Count == 1 ? lists.Single : lists.Multi).Add(primary.Damage);
+					if (primary.Damage > 0 && bcc.BehaviorId != (uint)BehaviorId.CombatRanged && players.Contains(bcc.Actor))
+					{
+						if (!byWeapon.TryGetValue(key, out var w))
+							byWeapon[key] = w = ([], []);
+						(bcc.BehaviorId == (uint)BehaviorId.CombatUnarmed ? w.Unarmed : w.Armed).Add(primary.Damage);
+					}
 
 					if (block.Results.Count < 2 || primary.Damage == 0)
 						continue;
@@ -103,6 +117,12 @@ namespace Faolan.Importer.Cli
 			Console.WriteLine("by the swing's direction code");
 			foreach (var (direction, ratios) in byDirection)
 				Console.WriteLine($"  0x{direction:X2}  n={ratios.Count,-6} median {Quantile(ratios, .5):0.00}");
+
+			Console.WriteLine();
+			Console.WriteLine("a player's unarmed against armed hits on the selected target, per player (wire x100)");
+			foreach (var ((capture, attacker), (unarmed, armed)) in byWeapon.Where(w => w.Value.Unarmed.Count > 0).OrderBy(w => w.Key.Capture))
+				Console.WriteLine($"  {capture,-50} 0x{attacker:X8}  unarmed n={unarmed.Count,-4} min {unarmed.Min(),6} median {Quantile(unarmed, .5),6} max {unarmed.Max(),6}" +
+				                  $"   armed n={armed.Count,-4} median {Quantile(armed, .5),6}");
 
 			// Whether the primary itself takes less when others share the swing: the median of each attacker's
 			// multi-victim primaries over its single-victim ones, for attackers with enough of both.

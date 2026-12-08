@@ -47,6 +47,10 @@ See also `docs/re/quests-and-combat.md`.
    A completion report (seq `0x0002`) that follows is answered with the seq-`0x000F` completion, re-sending the
    ack's tail, as for a combo finisher (fr6966 -> fr6971; `BehaviorAcks.ComboCompletionAck`).
    [V3: BehaviorAcksTests.UnarmedHitAck_MatchesRetail]
+   A punch hits for 2.55 a level before the defender's guard (`CombatResolver.ResolveUnarmedDamage`): the only
+   captured player punches are the 1-5 ranger's at level 3, 7.65, 7.65 and a guarded 1.91 on the Head Poacher
+   (fr6923/6939/6957), about 0.6x that ranger's armed median. One level is measured; the per-level scaling is assumed.
+   [V2: Character20035170_rogue-ranger_create_level1-5.tshark.json frame 6939]
 5. Equip moves (0x09) ack with the identity-block variant + a 0x201C record - `docs/subsystems/inventory.md`.
 
 The `B2 90 80 5C 29 E6 27 CA` 8-byte sequence is the standard null-identity filler wherever an item

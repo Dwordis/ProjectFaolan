@@ -79,6 +79,18 @@ namespace Faolan.Tests
 		}
 
 		[Fact]
+		public void Unarmed_IsTheMeasuredPunch()
+		{
+			// The 1-5 ranger's unguarded level-3 punch landed 7.65 (765 on the wire); display units round it to 8.
+			Assert.Equal(8, CombatResolver.ResolveUnarmedDamage(3));
+			Assert.Equal(3, CombatResolver.ResolveUnarmedDamage(1));
+			Assert.Equal(3, CombatResolver.ResolveUnarmedDamage(0)); // level 0 reads as 1
+			Assert.Equal(204, CombatResolver.ResolveUnarmedDamage(80));
+			// Far below an armed swing at the same level, as retail's 7.65 is against the ranger's 12.76 armed median.
+			Assert.True(CombatResolver.ResolveUnarmedDamage(3) < CombatResolver.ResolveMeleeDamage(null, null, 3));
+		}
+
+		[Fact]
 		public void NoWeapon_FallsBackToTheLevelPlaceholder()
 		{
 			// Unarmed, or no imported weapon damage, falls back to the level curve (20 + level*5).

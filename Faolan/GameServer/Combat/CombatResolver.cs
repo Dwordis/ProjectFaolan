@@ -444,6 +444,26 @@ namespace Faolan.GameServer.Combat
 			return ResolveSpellDamage(0, level) + combatBonus;
 		}
 
+		/// <summary>
+		///     A player's bare-handed punch (behaviour 0x11, empty main hand), in display units, before the defender's
+		///     guard.
+		/// </summary>
+		/// <remarks>
+		///     Measured: the one captured player landing punches is the 1-5 ranger at level 3 (NewLevel fr6008), who hit
+		///     the Head Poacher for 7.65, 7.65 and 1.91 (fr6923, fr6939, fr6957; the 1.91 is exactly a quarter, the
+		///     guarded arc). That is <see cref="UnarmedDamagePerLevelHundredths" /> per level, about 0.6x the same
+		///     ranger's armed median (12.76 over 279 swings), and a small fraction of a same-level NPC's health. One
+		///     level is measured; the linear scaling across levels is the assumption.
+		/// </remarks>
+		public static int ResolveUnarmedDamage(ushort level)
+		{
+			var lvl = Math.Max((ushort)1, level);
+			return Math.Max(1, (int)Math.Round(lvl * UnarmedDamagePerLevelHundredths / 100.0, MidpointRounding.AwayFromZero));
+		}
+
+		/// <summary>An unguarded level-3 punch is 7.65 (1-5 ranger), so 2.55 a level.</summary>
+		public const int UnarmedDamagePerLevelHundredths = 255;
+
 		// Damage an NPC's swing deals to a player, measured from retail. Every captured floating number is a
 		// DamageResultIIR, and joining it to the attacker's spawn level gives the curve directly (`--report
 		// npc-damage`). The physical-school medians, which is what NPC melee is - no captured NPC swing uses a
