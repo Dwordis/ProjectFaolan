@@ -768,6 +768,12 @@ the populations that move with the corpus and asserts (non-zero exit) only the d
 - **`npc-debuff`** — when a MOB lands a spell on the PLAYER, retail **applies once and closes it**: 87 distinct
   (player, mob, spell) pairings, a median of one apply each and never more than four, with the end twin arriving on
   86 of the 87.
+- **`aggro-drops`** — how retail fights end. Retail never takes a mob off the hate list, so a fight is read as the
+  mob's combat-mode draw (`StatUpdate` of `CombatMode` 4) to its sheathe, against the player whose hate list it last
+  joined. It splits the ends into player deaths and living releases, and measures each living release: the distance
+  to the player, the mob's distance from its spawn, the height between them, and the time since each side last hit
+  the other. Mob deaths do not sheathe and stay "still drawn". The numbers are in
+  [combat.md](../subsystems/combat.md#npc-chase--aggro-movement).
 - **`chase-paths`** — replays every retail chase segment (an NPC `MoveTask` with one waypoint path under 25u that
   ends within 8u of a player) on the maps with baked terrain through `NavGrid`, and reports how often the planner walks
   straight where retail did, finds the line blocked where retail bent round something, how its routes compare in
