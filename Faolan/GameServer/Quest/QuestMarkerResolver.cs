@@ -579,9 +579,9 @@ namespace Faolan.GameServer.Quest
 		internal static IReadOnlySet<uint> DialogueGatedGrants(ConversationEntry[] entries, IReadOnlyCollection<ConversationEdge> edges,
 			IReadOnlyCollection<CharacterQuest> quests, uint? mapId)
 		{
-			var byNode = edges.GroupBy(e => e.FromNodeId).ToDictionary(g => g.Key, g => g.ToArray());
+			var graph = new DialogueGraph(entries, edges);
 
-			var everything = Walk(entries.Select(e => e.NodeId), byNode, null);
+			var everything = Walk(entries.Select(e => e.NodeId), graph, null);
 			var roots = ConversationService.EligibleRoots(entries, mapId);
 			var openings = new List<uint>();
 			foreach (var repeat in new[] { false, true })
@@ -593,24 +593,82 @@ namespace Faolan.GameServer.Quest
 					openings.Add(opening.NodeId);
 			}
 
-			everything.ExceptWith(Walk(openings, byNode, quests));
+			everything.ExceptWith(Walk(openings, graph, quests));
 			return everything;
 		}
 
+		/// <summary>
+		///     One NPC's talk graph indexed for the walk: the branches out of each screen, every branch of each option, and
+		///     the menu (ContentKey) each screen displays.
+		/// </summary>
+		private sealed class DialogueGraph
+		{
+			public readonly Dictionary<uint, ConversationEdge[]> ByNode;
+			public readonly Dictionary<uint, ConversationEdge[]> ByOption;
+			public readonly Dictionary<uint, string> Menus = new Dictionary<uint, string>();
+
+			public DialogueGraph(ConversationEntry[] entries, IReadOnlyCollection<ConversationEdge> edges)
+			{
+				ByNode = edges.GroupBy(e => e.FromNodeId).ToDictionary(g => g.Key, g => g.ToArray());
+				ByOption = edges.GroupBy(e => e.OptionId).ToDictionary(g => g.Key, g => g.ToArray());
+				foreach (var node in entries.Select(e => e.Node).Concat(edges.SelectMany(e => new[] { e.From, e.To })))
+				{
+					if (node?.ContentKey != null)
+						Menus[node.Id] = node.ContentKey;
+				}
+			}
+
+			/// <summary>
+			///     The branches out of <paramref name="node" />, plus, for each option its menu displays that no capture
+			///     clicked there, the branches the dialogue borrows for it from the NPC's other screens.
+			/// </summary>
+			/// <remarks>
+			///     The borrow is the one <c>ConversationService.PickConversationEdge</c> makes, through the same helpers,
+			///     so the marker and the conversation cannot disagree about what a greeting reaches. Sancha is the case:
+			///     her Tortage greeting offers "Time to Pay" (option 14702) but the captures only walked it from her two
+			///     other greetings, so without the borrow her "Bloodlust" (14012) read as out of reach and she wore the
+			///     silver '!' while the dialogue handed it out.
+			/// </remarks>
+			public IEnumerable<ConversationEdge[]> OptionsOf(uint node)
+			{
+				var outgoing = ByNode.GetValueOrDefault(node) ?? [];
+				foreach (var option in outgoing.GroupBy(e => e.OptionId))
+					yield return option.ToArray();
+
+				if (!Menus.TryGetValue(node, out var menu))
+					yield break;
+
+				foreach (var part in menu.Split(','))
+				{
+					if (!part.StartsWith(OptionCategoryPrefix, StringComparison.Ordinal) || !uint.TryParse(part.AsSpan(OptionCategoryPrefix.Length), out var optionId) ||
+					    optionId == 0 || Array.Exists(outgoing, e => e.OptionId == optionId))
+						continue;
+
+					var elsewhere = (ByOption.GetValueOrDefault(optionId) ?? []).Where(e => e.FromNodeId != node).ToArray();
+					var sameMenu = ConversationService.SameMenuBranches(elsewhere, menu);
+					if (sameMenu.Any(e => e.ConditionQuestId != null))
+						yield return [.. sameMenu];
+					else if (ConversationService.BorrowSameOption(elsewhere, menu) is { } borrowed)
+						yield return [borrowed];
+				}
+			}
+
+			private const string OptionCategoryPrefix = "50001:";
+		}
+
 		// Null `quests` walks every branch, gated or not: what the dialogue can give under any quest state.
-		private static HashSet<uint> Walk(IEnumerable<uint> roots, Dictionary<uint, ConversationEdge[]> byNode, IReadOnlyCollection<CharacterQuest>? quests)
+		private static HashSet<uint> Walk(IEnumerable<uint> roots, DialogueGraph graph, IReadOnlyCollection<CharacterQuest>? quests)
 		{
 			var grants = new HashSet<uint>();
 			var seen = new HashSet<uint>();
 			var queue = new Queue<uint>(roots);
 			while (queue.TryDequeue(out var node))
 			{
-				if (!seen.Add(node) || !byNode.TryGetValue(node, out var outgoing))
+				if (!seen.Add(node))
 					continue;
 
-				foreach (var option in outgoing.GroupBy(e => e.OptionId))
+				foreach (var branches in graph.OptionsOf(node))
 				{
-					var branches = option.ToArray();
 					IEnumerable<ConversationEdge> taken = quests == null || branches.Length == 1
 						? branches
 						: [ConversationService.PickByLatestQuest(branches, quests) ?? Array.Find(branches, e => e.ConditionQuestId == null)];
