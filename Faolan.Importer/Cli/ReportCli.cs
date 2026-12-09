@@ -689,6 +689,11 @@ namespace Faolan.Importer.Cli
 				MeleeCrowd(ctx.Captures);
 				return 0;
 			}),
+			new("chase-paths", "Corpus + baked terrain: does our chase path planner (NavGrid) route where retail's chasers routed, and walk straight where they did?", Needs.Captures, async ctx =>
+			{
+				ChasePaths(ctx.Captures);
+				return 0;
+			}),
 			new("ranged-standoff", "", Needs.Captures, async ctx =>
 			{
 				RangedStandoff(ctx.Captures);
