@@ -20,7 +20,7 @@ encoding rules for the fields inside are in [`04-encoding.md`](../04-encoding.md
 |-------|----------|--------|-------|--------------------------|
 | V3 | `AddToGroupIIR` | `0x0DF44B73` | `GroupMembershipCodec` | [V3: TeamTradeFriendCodecTests.AddToGroupIir_IsByteExact] |
 | V3 | `BankIIR` | `0x0BA1C1CB` | `BankCodec` | [V3: BankStorageTests.BankCodec_Matches_CapturedBank] |
-| V3 | `BehaviorControlCenterIIR` | `0x642CD3D6` | `BehaviorControlCenterCodec` | [V3: BehaviorAcksTests.ObjectActionCancelAbort_MatchesCapture] |
+| V3 | `BehaviorControlCenterIIR` | `0x642CD3D6` | `BehaviorControlCenterCodec` | [V3: BehaviorAcksTests.UseDynelLootBagAck_MatchesCapture] |
 | V3 | `CharDCMoveIIR` | `0x4517AA81` | `CharDCMoveCodec` | [V3: CrossPlayerMoveRelayTests.BroadcastPlayerMove_ForwardsTheJumpVerbatim_ToAViewerWhoKnowsTheMover] |
 | V3 | `CharInPlayIIR` | `0x864CFEF8` | `CharInPlayCodec` | [V3: CreateEditorRecordTests.CharInPlayIir_MatchesCapturedBytes] |
 | V3 | `CharacterActionIIR` | `0x6B6FD368` | `CharacterActionCodec` | [V3: CreateEditorRecordTests.CharacterActionIir_MatchesCapturedBytes] |
@@ -35,8 +35,8 @@ encoding rules for the fields inside are in [`04-encoding.md`](../04-encoding.md
 | V3 | `DoorFullUpdateIIR` | `0x33A56FB0` | `WorldObjectCodec` | [V3: WorldObjectCodecTests.DynelFullUpdate_RoundTripsByteExact] |
 | V3 | `EnergyIIR` | `0x40749B8A` | `EnergyCodec` | [V3: EnergyCodecTests.EnergyBody_MatchesExpectedLayout] |
 | V3 | `FeatIIR` | `0x28DA68A0` | `FeatCodec` | [V3: FeatCodecTests.Build_MatchesTheCapturedAck] |
-| V3 | `FeedbackIIR` | `0xBA1FD222` | `FeedbackCodec` | [V3: CreateEditorRecordTests.FeedbackIir_MatchesCapturedBytes] |
-| V3 | `FormatFeedbackIIR` | `0x8D5A8B6B` | `FormatFeedbackCodec` | [V3: FormatFeedbackCodecTests.BuildAreaNameXml_MatchesCapturedBanner] |
+| V3 | `FeedbackIIR` | `0xBA1FD222` | `FeedbackCodec` | [V3: LootRefusalFeedbackTests.InventoryFull_MatchesTheCapturedRefusal] |
+| V3 | `FormatFeedbackIIR` | `0x8D5A8B6B` | `FormatFeedbackCodec` | [V3: FormatFeedbackCodecTests.HostileActionLostGrace_MatchesCapture] |
 | V3 | `FullPlayerCharacterIIR` | `0x737A6DF9` | `FullPlayerCharacterCodec` | [V3: FullPlayerCharacterCodecTests.WriterOutput_SplitsBackIntoItsOwnInputs] |
 | V3 | `GameActionListIIR` | `0xF508F4C1` | `GameActionListCodec` | [V3: GameActionListCodecTests.StartClientSideScryScript_MatchesCapture] |
 | V3 | `GameTimeIIR` | `0x4F57DC08` | `GameTimeCodec` | [V3: GameTimeCodecTests.Build_AtTheCapturedInstant_MatchesCapturedSnapshot] |
