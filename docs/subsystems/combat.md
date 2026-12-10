@@ -47,9 +47,14 @@ See also `docs/re/quests-and-combat.md`.
    A completion report (seq `0x0002`) that follows is answered with the seq-`0x000F` completion, re-sending the
    ack's tail, as for a combo finisher (fr6966 -> fr6971; `BehaviorAcks.ComboCompletionAck`).
    [V3: BehaviorAcksTests.UnarmedHitAck_MatchesRetail]
-   A punch hits for 2.55 a level before the defender's guard (`CombatResolver.ResolveUnarmedDamage`): the only
-   captured player punches are the 1-5 ranger's at level 3, 7.65, 7.65 and a guarded 1.91 on the Head Poacher
-   (fr6923/6939/6957), about 0.6x that ranger's armed median. One level is measured; the per-level scaling is assumed.
+   A punch's damage is a per-level table of measured anchors, interpolated between them
+   (`CombatResolver.ResolveUnarmedDamage`), and then meets the defender's shield rose like an armed swing. Retail's
+   punches at one level are one number times a rose step - x1.2 unguarded (outcome `0x16`), x1.0, x0.67, x0.34 - so
+   each anchor is the rose-neutral one-shield value: 1.98 at level 1, 6.53 at 2, 8.46 at 3, 10.31 at 5, 49.15 at 52
+   and 85.09 at 80 (`--report unarmed-damage`). Outcome `0x8` (x0.25 on top of the rose step) and `0x1` (+3) are
+   separate effects, not modelled. Levels 1-5 are melee classes and 52/80 casters; the 1-5 ranger's level-3 punch is
+   6.38 rose-neutral (an unguarded 7.65 at fr6939), 25% under the barbarian's.
+   [V2: multiclass_login_unarmed-punches_level1-80.tshark.json frame 161801]
    [V2: Character20035170_rogue-ranger_create_level1-5.tshark.json frame 6939]
 5. Equip moves (0x09) ack with the identity-block variant + a 0x201C record - `docs/subsystems/inventory.md`.
 
@@ -322,13 +327,20 @@ Funcom's own quickstart: *"Your attacks deal damage in a small area **in front o
 damage to your primary target, but you should be mindful of other nearby enemies!"*, and the wiki's *"if you
 can get two or more enemies in front of you, your attacks can hit multiple enemies"*.
 
-`CombatService.ResolveSplash` (on both the armed and unarmed paths) picks the hostile, living NPCs inside that cone
+`CombatService.ResolveSplash` (on the armed path) picks the hostile, living NPCs inside that cone
 — `CombatTargeting.CleaveTargets` selects them: within `DefaultCleaveReach` of the **attacker** and inside
 `DefaultCleaveHalfAngleDegrees` of their facing, excluding the primary/players/non-hostile/dead, nearest first, capped
 at `DefaultMaxCleaveTargets`. The armed swing lists them in its ack after the primary, as retail does (the block's target
 list names the secondaries, see [`../re/behaviorcontrolcenter-grammar.md`](../re/behaviorcontrolcenter-grammar.md)),
 and `CombatService.ApplySplash` then gives each its own `DamageResultIIR` and the full damage/kill lifecycle. Retail
 sends a `DamageResultIIR` per secondary too, beside listing it in the ack.
+
+**Only the secondaries the client named are cleaved.** A swing request's tail opens with the targets the client's own
+swing met (`BehaviorTailScan.SwingTargets`), and the cone is intersected with that list. The client keeps a pending
+entry per target it named and shows a hit number only for those (`AttackCommandBaseArmed_c::ReadStream`, 0x1151170):
+a victim the server adds on its own takes the damage with no number over it. Retail's ack lists exactly the request's
+targets on 1,290 of the 1,540 player swings that name or receive any, a subset on 185, and adds an unnamed one on 65
+(32 of them to a request naming none) [V3: CombatTargetingTests.CleavesOnlyTheSecondariesTheRequestNames].
 
 The cone is centred on the **attacker**, not on the target. A sphere around the selected enemy is the wrong
 shape in a way a player feels: it cleaves into a mob standing behind the target and away from you, and misses
@@ -358,12 +370,13 @@ The four-secondary row rests on 11 swings. The shipped tweak `Combat_{PvE,PvP}Da
 this number: the client registers it and never reads it (`TweakGlobals`: reads=0 on both).
 [V3: CombatResolverTests.Splash_TakesAShrinkingShareOfTheSwing]
 
-The unarmed swing's secondaries take the same share and meet their own guard; they roll no crit, because its primary
-does not. Its ack lists them the same way.
+A punch does not cleave: of 707 landed player punches in the captures none lists a second victim, where the same
+players' armed swings list one on 1,554 of 5,090 (`--report unarmed-damage`), so the unarmed ack names its target alone.
+[V2: multiclass_login_unarmed-punches_level1-80.tshark.json frame 154710]
 
-Reach and half-angle are **provisional**: no shipped number states either (the tweak table carries no melee
-arc/reach entry — `TWK_Selection_Radius` 10 is targeting, not damage). 8 u and ±60° are sized off
-`WorldState.NpcMeleeRange`.
+The cone's reach and half-angle are the swing's own: `SwingReach` (4 u) and `SwingHalfAngleDegrees` (±50°), both
+measured off retail's acks (see the swing's reach and arc below). No shipped number states either (the tweak table
+carries no melee arc/reach entry — `TWK_Selection_Radius` 10 is targeting, not damage).
 
 This is the flat "everyone in front takes the swing" half; the directional arc + per-direction shield
 mitigation is the section below. The two are independent — the direction picks which of the *defender's*
@@ -438,8 +451,8 @@ does not.
 
 `CombatTargeting.ResolveSwingReach(world, attacker, targetHandle, out distance)` is that bound, and it is the
 one number the cleave uses (`SwingReach` **is** `DefaultCleaveReach`): two constants would let a swing land on
-a primary the splash could not have touched. It returns `InReach`, `TooFar`, or `TargetNotInZone`; the caller
-answers both refusals as an **air swing** — the plain echo-ack a targetless swing already gets — rather than
+a primary the splash could not have touched. It returns `InReach`, `TooFar`, `NotFacing` or `TargetNotInZone`; the caller
+answers every refusal as an **air swing** — the plain echo-ack a targetless swing already gets — rather than
 dropping the request, because a silently refused action leaves the client waiting.
 
 `TargetNotInZone` refuses too. You cannot hit what the attacker's zone cannot place, and passing it would only buy
@@ -463,9 +476,35 @@ unresolvable branch that falls open lets every swing pass. The symptom is a swin
 untouched at its own spawn 21.3 u away, with its first move broadcast arriving only afterwards (the hit is what
 aggroes it). `MeleeReachTests` pins the instanced case directly, including that map 4010 really is Solo.
 
-Reach remains **provisional** for the reason above; it is also where a weapon-dependent reach would go if one
-is ever recovered — a polearm and a dagger plainly do not share it, and nothing shipped tells us what either
-should be. [V3: MeleeReachTests.OutOfReach_InAPrivateInstance_IsRefused]
+**Reach and arc are measured.** Retail's ack says whether each player swing damaged the target the client named, so
+`--report melee-facing` pairs every captured player swing (by its `commandqueue_client_id`) with its ack and reads the
+player's facing off its uploaded `CharDCMove` and the distance and bearing to the target. Over the 151-dump corpus:
+
+| distance to a target within 45° of facing | swings | damaged |
+|---|---|---|
+| 1.0–3.0 u | 5,608 | 97–99% |
+| 3.0–3.5 u | 150 | 85% |
+| 3.5–4.0 u | 71 | 82% |
+| 4.0–4.5 u | 33 | 36% |
+| 4.5–5.0 u | 15 | 40% |
+
+| angle off facing, target 1–5 u away (read when the ack arrives) | swings | damaged |
+|---|---|---|
+| 0–45° (each 5° bin) | 5,839 | 94–98% |
+| 45–50° | 33 | 88% |
+| 50–55° | 31 | 29% |
+| 55–90° | 103 | 20–44% |
+
+So `SwingReach` is **4 u** and `SwingHalfAngleDegrees` is **±50°**. A target in reach but outside the arc is
+`MeleeReach.NotFacing`, answered as an air swing like the other refusals. Selecting a target does not aim the swing:
+when retail's swing misses an out-of-arc target, its ack lists no victim or only other mobs in front of the player,
+never the target at zero damage, so this is geometry and not a miss roll. Inside `ContactDistance` (1 u) the arc does
+not apply: retail lands 89–100% of swings at a target under 1 u in every 15° bin, behind the player included. The hits
+that remain past 4 u and past 50° are mostly chasing mobs, whose tracked position is the destination of their walk
+rather than where they stood. Retail resolves an out-of-arc swing into the mobs in front instead; ours answers it as
+an air swing. Nothing shipped states a weapon-dependent reach, and the corpus is too thin per weapon type to measure one.
+[V1: Faolan.Importer/Cli/ReportCli.MeleeFacing.cs]
+[V3: MeleeReachTests.ATargetOffTheFacing_IsNotHit]
 
 ## Directional combat: the shield rose
 
@@ -549,8 +588,17 @@ this even though it names no direction *ability*:
 **Five zones, three guards.** The wire alphabet is `SwingDirection` — Upper Left, Upper Right, Overhead, Lower
 Left, Lower Right → `0xC9`..`0xCD` — and the rose that *guards* them is three arcs wide. That is not a modelling
 compromise; it is retail's shape, and the collapse is the client's own: `FUN_005edd90` rewrites `0xCC` → `0xC9`
-and `0xCD` → `0xCA`, folding each lower zone onto the upper one **on its own side**. So `CombatShieldRose.ArcOf`
-maps Lower Left → `Left`, Lower Right → `Right`, Overhead → `Mid`.
+and `0xCD` → `0xCA`, folding each lower zone onto the upper one **on its own side**.
+
+**The sides cross.** A zone is named from the attacker's side and an arc from the defender's, so
+`CombatShieldRose.ArcOf` maps Upper/Lower Left → the defender's `Right` arc (the rose's units digit), Upper/Lower
+Right → `Left` (the hundreds digit) and Overhead → `Mid`. Retail's punches measure it: each lands one rose step of
+the puncher's rose-neutral value, so each states how many shields covered the arc it struck, and the crossed mapping
+predicts that count against the victim's last `CombatShieldIIR` for 423 of 426, the uncrossed one for 343
+(`--report shield-rose-arcs`). Over the whole corpus it is also the best mapping for player swings (757 of 965,
+armed rolls blurring the step) and for NPC swings on a player in the three upper and overhead zones.
+[V2: multiclass_login_unarmed-punches_level1-80.tshark.json frame 161801]
+[V3: CombatShieldRoseTests.ArcOf_FoldsEachLowerZoneOntoItsOwnSide]
 
 That same fold is retail's progression rule — a character swings in three directions and unlocks the two lower
 zones at level 40 (`0x28`, the threshold the fold is gated on) — which is why every captured *player* swing
@@ -619,7 +667,10 @@ guards swings.
 on the engage transition and shifts it on each entity's own timer, emitting `NpcShieldRose`, which
 `WorldBroadcaster.BroadcastShieldRose` turns into the `CombatShieldIIR` for every confirmed viewer (the
 heartbeat's gating — the rose is drawn on the dynel; the owner is skipped, having drawn it already).
-`CombatService.SendNormalAttackResponse` reads the swing's arc and scales the damage by the table. An NPC's rose
+`CombatService.SendNormalAttackResponse` reads the swing's arc and scales the damage by the table, and returns the
+arc (`MeleeLanding`) so a combo finisher's spell damage meets the rose on the same arc - retail scales a finisher by
+the same steps as a plain swing (`--report combo-rose`; see [`combos.md`](combos.md)). A spell cast on its own still
+takes no arc. An NPC's rose
 closes on disengage and on death, so each fight opens on a fresh one; a player's is theirs for the session.
 
 Open work tracked in Gitea #20 and #673.
@@ -2607,6 +2658,57 @@ produces a figure that matches no actual fight (and makes weapon damage look 50x
 
 The rows above level 5 in that table (0.0%, "700,000 hits to kill") are exactly the unkillable population showing
 itself - which is a useful check that the split is real and not an artefact.
+
+### A player's swing is weapon × Strength × level gap
+
+`CombatResolver.ResolveMeleeDamage`, fitted to retail:
+
+```
+hit = roll(weapon min..max) / 100  ×  (0.15 + 0.162 × √Strength)  ×  clamp(1 + 0.13 × (attacker level − target level), 0.35, 2.3)
+```
+
+before the crit and the shield rose. The evidence is `--report melee-damage`: every landed armed player swing on its
+selected NPC, keyed by the swinger's class and level, the main-hand weapon held at that moment and the victim's
+level, with plain swings split from combo steps. `--out <dir>` writes the rows as `melee-damage.csv` for fitting.
+The weapon is read off the wire, never off a capture name: the login snapshot's Equipped container names the main
+hand, and every later `DispatchSetItemStat Equipped slot 6 StaticInstance` names the item now in it by the static
+instance its snapshot entry or `DispatchAddItem` stated.
+
+- **The weapon's stored damage is not the item's power on its own.** The Broken Oar (item level 1) and the Alley
+  Crusher (item level 5) store the same 1342..3130, yet retail's Alley Crusher hits ~2.5× harder: its wielders are
+  higher level and stronger. No weapon in the corpus carries a second template (`template2 == template1` on every
+  swing), so this is not the interpolated-item form.
+- **The client cannot tell us the formula.** Its damage tooltip (`CoreCombatManager::GUIGetMinDamage` 0x743890 /
+  `GUIGetMaxDamage` 0x743a60) combines the weapon's 286/285 with DamageMultiplier `0x348`, the WeaponAttribute
+  `0x3CC` bonus (`GameItem::GetAttributeBonusDamage`) and GenericDamageModifier `0x36B`, but retail sends none of
+  the three: the snapshot's 148-stat sheet lacks them and carries Strength at the baseline 10. The real swing is
+  computed server-side only, so it is measured.
+- **The strength term** is fitted on 375 plain swings into an unguarded arc (outcome 0x16 or 0x6, both
+  1.2× the one-shield hit) on 12 weapons and 8 classes, levels 1-19: median |log error| 0.145. With each weapon left
+  out of the fit in turn, every weapon with more than eight hits is predicted at 0.86..1.30 of retail (Broken Oar
+  0.97 over 131 hits, Alley Crusher 1.13, Saddur's Scimitar 0.94, Innkeeper's Longsword 0.86, Malefic Iron Great
+  Scimitar 0.92, Noxious Bronze Claymore 1.30, Pirate Cutlass 1.24).
+- **It is a square root because the high levels say so.** A term linear in Strength fits levels 1-14 just as well
+  but over-predicts the level 15-19 longsword and great scimitar by ~30% when they are held out (0.65..0.87):
+  Strength keeps climbing and the hit does not. `√Strength` and `ln(1 + Strength)` fit every level band evenly
+  (0.14..0.17 on either side of level 10).
+- **Strength** is the class base (`ClassAttributeBase`, stat 804) plus the weapon's own; the server feeds
+  `WorldEntity.AttributeScore`, which adds every worn piece, so a Strength-geared character lands a little above
+  the fit. What is left per weapon - the two-handers above the line, the longsword below - is consistent with that
+  unseen gear or with a per-weapon-type term, which the corpus cannot yet separate.
+- **The weapon's damage needs the `rdb-items` module.** A capture states an item's identity and decryption key, never
+  its damage; the damage is in the client RDB's encrypted template, which `rdb-items` (opt-in) decrypts with the key.
+  A weapon the module has not reached has no `MinDamage`/`MaxDamage` and falls back to the unmeasured level
+  placeholder, so run it after every import that brings new items.
+- **The level gap** is measured within (player, level, weapon) groups, where the weapon and Strength cancel: against
+  the group's own gap-0/1 hits, +3 levels lands 1.23×, +5 1.67×, +6 1.73×, +10 2.58×, and −5 0.43× (309 hits, 21
+  groups). It is a slope both ways, unlike the mob-on-player penalty above, which is flat and then a cliff. Clamped
+  to −5..+10 because nothing past either end is captured.
+- **Combo steps carry their own damage** (an opener ~0.5-1× and a finisher 2-5× the plain swing in the same
+  report), so they are not in the fit.
+
+Melee takes no Combat Rating term: the fit needs none, and `0x36B`, the id `CharacterStatId.CombatRating` names,
+is GenericDamageModifier to the client, which reads it as a percent.
 
 ## The rating quad is `400 × level − 300`
 

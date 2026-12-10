@@ -659,6 +659,26 @@ namespace Faolan.Importer.Cli
 				MeleeSplash(ctx.Captures);
 				return 0;
 			}),
+			new("unarmed-damage", "Every landed player punch, by the puncher's level and the victim's, with the rose-neutral value per group - the evidence behind CombatResolver.ResolveUnarmedDamage.", Needs.Captures, async ctx =>
+			{
+				UnarmedDamage(ctx.Captures);
+				return 0;
+			}),
+			new("melee-damage", "Every landed armed player swing, by the swinger's level, the main-hand weapon it held and the victim's level, with the rose-neutral value per group - the evidence for CombatResolver.ResolveMeleeDamage.", Needs.Captures, async ctx =>
+			{
+				MeleeDamage(ctx.Captures, ctx.Out);
+				return 0;
+			}),
+			new("shield-rose-arcs", "Which digit of the victim's shield rose each swing direction meets, scored from retail punches - the evidence behind CombatShieldRose.ArcOf.", Needs.Captures, async ctx =>
+			{
+				ShieldRoseArcs(ctx.Captures);
+				return 0;
+			}),
+			new("combo-rose", "Whether the victim's shield rose scales a combo step's and a combo finisher's damage the way it scales a plain swing - the evidence for ComboFinisher.Deliver's arc mitigation.", Needs.Captures, async ctx =>
+			{
+				await ComboRose(ctx.Captures);
+				return 0;
+			}),
 			new("equip", "", Needs.Captures, async ctx =>
 			{
 				Equip(ctx.Captures, ctx.Arg ?? "Casilda");
@@ -677,6 +697,11 @@ namespace Faolan.Importer.Cli
 			new("npc-debuff", "", Needs.Captures, async ctx =>
 			{
 				NpcDebuff(ctx.Captures);
+				return 0;
+			}),
+			new("melee-facing", "The angle between a player's facing and its swing's target, against whether the swing landed - does retail melee require facing the target?", Needs.Captures, async ctx =>
+			{
+				MeleeFacing(ctx.Captures);
 				return 0;
 			}),
 			new("aggro-levels", "Retail's first engagements and close passes of aggressive mobs, by mob level minus player level - does a mob far below the player start a fight? The evidence behind WorldState.IgnoresByLevel.", Needs.Captures, async ctx =>

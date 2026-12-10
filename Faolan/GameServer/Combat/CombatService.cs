@@ -147,7 +147,7 @@ namespace Faolan.GameServer.Combat
 		///     The damage-half of a spell's stated pool effects, as a pure function of them - split from its caller so
 		///     the rule is testable against the shipped catalog without a world, a client or a database.
 		/// </summary>
-		internal static int StatedHit(IReadOnlyList<SpellPoolEffects.PoolEffect> effects, uint casterLevel, int rollPercent)
+		public static int StatedHit(IReadOnlyList<SpellPoolEffects.PoolEffect> effects, uint casterLevel, int rollPercent)
 		{
 			var total = 0;
 			foreach (var effect in effects)
@@ -277,16 +277,27 @@ namespace Faolan.GameServer.Combat
 		///     bar) and shows the spell hit's floating number via StatDamage (see <see cref="SendSpellDamageNumber" />).
 		///     The ApplySpell VFX is broadcast by the caller.
 		/// </summary>
+		public async Task ResolveOffensiveCast(INetworkClient client, uint casterHandle, uint targetHandle, uint spellId, SpellModifiers? modifiers = null)
+		{
+			_sim.PlayerWorldEntity(client)?.LastCombatAt = DateTimeOffset.UtcNow; // casting at a target -> in combat
+			var damage = await RollOffensiveSpellDamage(client, spellId, 0, modifiers);
+			await ApplyDamage(client, targetHandle, damage, $"spell {spellId} from 0x{casterHandle:X8}",
+				() => SendSpellDamageNumber(client, targetHandle, casterHandle, damage, spellId));
+		}
+
+		/// <summary>
+		///     Rolls an offensive spell's direct damage for this caster, crit included, in display units: the number a
+		///     cast lands (<see cref="ResolveOffensiveCast" />) and the payload a combo finisher's swing carries
+		///     (<see cref="ComboFinisher.RollDamage" />).
+		/// </summary>
 		/// <param name="extraPercentHundredths">
 		///     A caller-supplied boost on top of the caster's own spell-line feat boost. The combo finisher passes the
 		///     whole-combo damage its feats grant, which is a property of the combo rather than of the spell and so
 		///     cannot be read off the caster here.
 		/// </param>
-		public async Task ResolveOffensiveCast(INetworkClient client, uint casterHandle, uint targetHandle, uint spellId, int extraPercentHundredths = 0,
-			SpellModifiers? modifiers = null)
+		public async Task<int> RollOffensiveSpellDamage(INetworkClient client, uint spellId, int extraPercentHundredths = 0, SpellModifiers? modifiers = null)
 		{
 			var caster = _sim.PlayerWorldEntity(client);
-			caster?.LastCombatAt = DateTimeOffset.UtcNow; // casting at a target -> in combat
 			var casterLevel = client.Session.Character.Level;
 			var damage = CombatResolver.ResolveSpellDamage(spellId, casterLevel, caster?.MagicDamageFor(spellId) ?? 0, (caster?.SpellBoost(spellId) ?? 0) + extraPercentHundredths,
 				await SpellStatedHit(spellId, casterLevel, Random.Shared.Next(101)));
@@ -309,8 +320,22 @@ namespace Faolan.GameServer.Combat
 			if (critChanceHundredths > 0 && Random.Shared.Next(SpellCritRollScale) < critChanceHundredths)
 				damage = CombatResolver.ApplySpellCritDamage(damage, spellCritDamage, caster?.CriticalDamageRating ?? 0);
 
-			await ApplyDamage(client, targetHandle, damage, $"spell {spellId} from 0x{casterHandle:X8}",
-				() => SendSpellDamageNumber(client, targetHandle, casterHandle, damage, spellId));
+			return Math.Max(0, damage);
+		}
+
+		/// <summary>
+		///     The number a landed melee swing states: the swing (after its crit) plus what it carries - a combo
+		///     finisher's spell damage, zero on any other swing - through the defender's guard on the struck arc.
+		/// </summary>
+		/// <remarks>
+		///     One number, because retail states a finisher as one hit: its ack result and its DamageResult carry the
+		///     whole damage (Cunning Strike I, 1-10 barbarian fr18574/18585: 40.43 against an 8.23 plain swing) and no
+		///     StatDamage of the combo's spell follows. The guard is the last thing the sum meets, so the finisher's
+		///     whole damage takes the rose's step, as retail's finisher hits measure (<c>--report combo-rose</c>).
+		/// </remarks>
+		public static uint LandedMeleeDamage(uint swingAfterCrit, int finisherDamage, uint defenderRose, ShieldArc arc, bool pvp)
+		{
+			return CombatShieldRose.ApplyArcMitigation(swingAfterCrit + (uint)Math.Max(0, finisherDamage), defenderRose, arc, pvp);
 		}
 
 		/// <summary>
@@ -358,13 +383,19 @@ namespace Faolan.GameServer.Combat
 		/// </remarks>
 		/// <returns>
 		///     Whether the swing landed, so the caller can gate what rides on it - the combo finisher in particular,
-		///     which is a separate op in the inbound handler and must not deliver the combo's spell on a refused swing.
+		///     which is a separate op in the inbound handler and must not deliver the combo's spell on a refused swing -
+		///     and the defender's arc it struck.
 		/// </returns>
-		public async Task<bool> SendNormalAttackResponse(INetworkClient client, byte[] rawPayload, uint targetHandle, uint mode = 0, ComboSwing? combo = null)
+		/// <param name="finisherDamage">
+		///     A combo finisher's spell damage (<see cref="ComboFinisher.RollDamage" />), which rides this swing's ack and
+		///     DamageResult as part of one number (<see cref="LandedMeleeDamage" />); zero on any other swing.
+		/// </param>
+		public async Task<MeleeLanding> SendNormalAttackResponse(INetworkClient client, byte[] rawPayload, uint targetHandle, uint mode = 0, ComboSwing? combo = null,
+			int finisherDamage = 0)
 		{
 			// rawPayload = [bodyLen u32][subop u32][c350 u32][instance u32][seq u16][behaviorId u32][argsLen u32][args][reqTail]
 			if (rawPayload.Length < 26)
-				return false;
+				return MeleeLanding.Refused;
 
 			var instance = client.Session.Character.Id;
 
@@ -383,17 +414,24 @@ namespace Faolan.GameServer.Combat
 			if (!hasEnemyTarget || (breakable != null ? !_destructibles.CanHit(client, breakable) : !WithinMeleeReach(client, targetHandle)))
 			{
 				await SendMeleeAck(client, mode, BehaviorAcks.EchoAck(rawPayload, instance, phase));
-				return false;
+				return MeleeLanding.Refused;
 			}
 
 			var level = client.Session.Character.Level;
-			// Melee damage is driven by the equipped main-hand weapon (min/max from the RDB template), not a flat level
-			// value, so a better weapon hits harder. Unarmed / no imported weapon damage falls back to the level curve.
+			// Melee damage is the equipped main-hand weapon's roll scaled by the attacker's Strength and the level gap to
+			// the target (CombatResolver.ResolveMeleeDamage, fitted to retail). No imported weapon damage falls back to
+			// the level curve.
 			var weapon = await _stats.GetEquippedWeaponDamage(client.Session.Character.Id);
 			var attackerEntity = _sim.PlayerWorldEntity(client);
 			attackerEntity?.LastCombatAt = DateTimeOffset.UtcNow; // attacking -> in combat (halts HP/mana regen)
-			// Roll between the weapon's min and max for per-swing variance; Combat Rating adds a flat bonus.
-			var damage = (uint)CombatResolver.ResolveMeleeDamage(weapon?.Min, weapon?.Max, level, Random.Shared.Next(101), attackerEntity?.CombatRating ?? 0);
+			// The attacker's own instance, never TryGetZone(MapId): that resolves the default instance only, so in a
+			// solo-instanced map (Tortage) the defender would never be found.
+			WorldEntity? defenderEntity = null;
+			if (attackerEntity != null && _sim.World.ZoneForEntity(attackerEntity).TryGet(targetHandle, out var defender))
+				defenderEntity = defender;
+
+			var damage = (uint)CombatResolver.ResolveMeleeDamage(weapon?.Min, weapon?.Max, level, Random.Shared.Next(101),
+				attackerEntity?.AttributeScore(CharacterStatId.Strength) ?? 0, defenderEntity?.Level ?? 0);
 
 			// What the player's trained feats do to this combo attack. A combo's opening and finishing weapon attacks
 			// each carry their own damage and critical-chance bonus (GameAction 53250 `ChangeInheritedWeaponAttack`) -
@@ -434,26 +472,19 @@ namespace Faolan.GameServer.Combat
 			{
 				// An object has no shield rose and no fatality; the ack names it by its own class, and it takes the
 				// damage itself (no DamageResult goes to the attacker - 18-20 barbarian, ten hut swings).
-				var objectSwing = CombatShieldRose.DirectionFor(BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail))
-				                  ?? combo?.Direction ?? SwingDirection.Overhead;
-				var objectDamage = DestructibleService.WireDamage(damage);
+				var objectSwing = CombatShieldRose.SwingDirectionOf(BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail), combo);
+				var objectDamage = DestructibleService.WireDamage(damage + (uint)Math.Max(0, finisherDamage));
 				await SendMeleeAck(client, mode, BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, objectDamage, objectSwing,
 					comboStep: combo is { StepCount: > 1 }, destructible: true));
 				await _destructibles.Hit(client, breakable, objectDamage);
-				return true;
+				return new MeleeLanding(true, null);
 			}
 
-			var swingDirection = CombatShieldRose.DirectionFor(BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail))
-			                     ?? combo?.Direction ?? SwingDirection.Overhead;
+			var swingDirection = CombatShieldRose.SwingDirectionOf(BehaviorTailScan.AbilityId(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail), combo);
 			var swingArc = CombatShieldRose.ArcOf(swingDirection);
-			// The attacker's own instance, never TryGetZone(MapId): that resolves the default instance only, so in a
-			// solo-instanced map (Tortage) the defender would never be found and its rose never mitigate.
-			WorldEntity? defenderEntity = null;
-			if (attackerEntity != null && _sim.World.ZoneForEntity(attackerEntity).TryGet(targetHandle, out var defender))
-				defenderEntity = defender;
-
-			damage = CombatShieldRose.ApplyArcMitigation(damage, defenderEntity?.ShieldDistribution ?? 0, swingArc, defenderEntity?.IsPlayer == true);
-			var splash = ResolveSplash(client, targetHandle, swingDamage, swingArc, criticalRating, attackerEntity?.CriticalDamageRating ?? 0);
+			damage = LandedMeleeDamage(damage, finisherDamage, defenderEntity?.ShieldDistribution ?? 0, swingArc, defenderEntity?.IsPlayer == true);
+			var splash = ResolveSplash(client, targetHandle, swingDamage, swingArc, criticalRating, attackerEntity?.CriticalDamageRating ?? 0,
+				BehaviorTailScan.SwingTargets(BehaviorControlCenterCodec.Parse(rawPayload.AsSpan(sizeof(uint))).Tail));
 			const DamageSchool school = DamageSchool.Crushing; // the player's physical-melee damage school (capture-derived)
 
 			// A killing combo finisher may be a fatality, and the client has to hear it here, in the finisher's ack,
@@ -465,6 +496,7 @@ namespace Faolan.GameServer.Combat
 			// scale, like the DamageResult's: retail's captured acks state the hit x100 (0x16B0, BehaviorAcksTests).
 			await SendMeleeAck(client, mode, BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, damage * VitalsWireScale, swingDirection,
 				comboStep: combo is { StepCount: > 1 }, fatality: fatality is { } pick ? new BehaviorAcks.FatalityMark(pick.GroupId, pick.Index) : null,
+				finisher: combo is { IsFinisher: true }, school: combo != null ? (uint)school : null,
 				splash: [.. splash.Select(s => new BehaviorAcks.SplashHit(s.Victim.Handle, s.Damage * VitalsWireScale))]));
 
 			if (fatality != null)
@@ -473,7 +505,7 @@ namespace Faolan.GameServer.Combat
 				// (13-15 barbarian fr14388: the fatal ack's own hits on the second guard land at once).
 				ScheduleFatalityKill(client, defenderEntity!, damage, school);
 				await ApplySplash(client, instance, splash);
-				return true;
+				return new MeleeLanding(true, swingArc);
 			}
 
 			// 2) DamageResultIIR - the hit / floating number (crits are just a bigger number, same school).
@@ -489,7 +521,7 @@ namespace Faolan.GameServer.Combat
 
 			// No EnergyIIR follows: it carries the sprint pool, not stamina (EnergyCodec), and no retail hit carries one
 			// after a hit.
-			return true;
+			return new MeleeLanding(true, swingArc);
 		}
 
 		/// <summary>
@@ -582,12 +614,15 @@ namespace Faolan.GameServer.Combat
 		///     The unarmed swing (behaviour 0x11, empty main hand; behavior TypeIds 1089xx, ability id in the tail). An
 		///     air swing - no target, out of reach - is answered with the plain echo-ack and nothing more. A landed swing
 		///     is answered with the same hit ack an armed swing gets, under the unarmed behaviour id: the result block
-		///     naming the victim and each cleave secondary, with the request's direction ability echoed in middle word 5
-		///     (1-5 ranger fr6947 -> fr6949, Overhead 769099 and result type 0xCB).
+		///     naming the one victim, with the request's direction ability echoed in middle word 5 (1-5 ranger fr6947 ->
+		///     fr6949, Overhead 769099 and result type 0xCB).
 		/// </summary>
 		/// <remarks>
-		///     The damage is the measured punch (<see cref="CombatResolver.ResolveUnarmedDamage" />), met by the
-		///     defender's guard against the swing's arc as an armed swing's is. A completion report the client sends after the ack is answered by
+		///     The damage is the measured rose-neutral punch (<see cref="CombatResolver.ResolveUnarmedDamage" />), met by
+		///     the defender's shield rose against the swing's arc as an armed swing's is: retail's punches step through the
+		///     same x1.2 / x1.0 / x0.67 / x0.34 table. A punch does not cleave: of 707 landed player punches in the
+		///     captures none lists a second victim, where the same players' armed swings list one on 1,554 of 5,090
+		///     (`--report unarmed-damage`). A completion report the client sends after the ack is answered by
 		///     <see cref="SendComboCompletion" />, which re-sends this ack's tail.
 		/// </remarks>
 		public async Task SendUnarmedAttackResponse(INetworkClient client, byte[] rawPayload, uint mode, uint targetHandle)
@@ -632,16 +667,12 @@ namespace Faolan.GameServer.Combat
 				defenderEntity = defender;
 
 			var damage = CombatShieldRose.ApplyArcMitigation(swingDamage, defenderEntity?.ShieldDistribution ?? 0, arc, defenderEntity?.IsPlayer == true);
-			// The primary rolls no crit, so neither do its secondaries.
-			var splash = ResolveSplash(client, targetHandle, swingDamage, arc, criticalRating: null, criticalDamageRating: 0);
 
 			await SendMeleeAck(client, mode, BehaviorAcks.HitResultAck(rawPayload, instance, phase, targetHandle, damage * VitalsWireScale, direction,
-				splash: [.. splash.Select(s => new BehaviorAcks.SplashHit(s.Victim.Handle, s.Damage * VitalsWireScale))],
 				behavior: BehaviorId.CombatUnarmed, directionAbility: CombatShieldRose.DirectionFor(abilityId) is null ? 0 : abilityId));
 
 			await SendDamageNumber(client, targetHandle, instance, damage, DamageSchool.Crushing); // player physical melee
 			await ApplyDamage(client, targetHandle, (int)damage, $"unarmed from 0x{instance:X8}", fatality: false);
-			await ApplySplash(client, instance, splash);
 		}
 
 		/// <summary>
@@ -859,9 +890,8 @@ namespace Faolan.GameServer.Combat
 		}
 
 		/// <summary>
-		///     Whether the swing can reach its named target. The target handle is the client's and nothing else bounds
-		///     it: `CombatTargeting` exempts the primary from the cleave cone on purpose (you face what you selected, so
-		///     cone-testing it would reject a legitimate swing), so the distance is checked here.
+		///     Whether the swing can reach its named target: within reach, and inside the swing's frontal arc unless in
+		///     contact. The target handle is the client's and nothing else bounds it, so both are checked here.
 		/// </summary>
 		/// <remarks>
 		///     <para>
@@ -870,13 +900,13 @@ namespace Faolan.GameServer.Combat
 		///         sent), so a server-side spell gate would guard a door the client already holds shut.
 		///     </para>
 		///     <para>
-		///         An out-of-reach swing is answered as an air swing - the same plain echo-ack a swing with no target
+		///         An out-of-reach or out-of-arc swing is answered as an air swing - the same plain echo-ack a swing with no target
 		///         gets - rather than dropped: that shape is captured and the client handles it, whereas silently
 		///         refusing an action the client thinks it made leaves it waiting on a reply.
 		///     </para>
 		///     <para>
-		///         The reach is <see cref="CombatTargeting.SwingReach" />, which is provisional - see it for why there
-		///         is no shipped number to use instead. The geometry and the zone resolution live in
+		///         The reach (<see cref="CombatTargeting.SwingReach" />) and the arc
+		///         (<see cref="CombatTargeting.SwingHalfAngleDegrees" />) are measured off retail's acks. The geometry and the zone resolution live in
 		///         <see cref="CombatTargeting.ResolveSwingReach" />, which is pure and tested; this is only the session
 		///         half. The refusal is logged at Information on purpose: the file log of a play session is where the
 		///         evidence for a non-biting gate has to appear.
@@ -910,6 +940,14 @@ namespace Faolan.GameServer.Combat
 					return false;
 				}
 
+				case MeleeReach.NotFacing:
+				{
+					_logger.LogInformation("Combat: {Player}'s swing at 0x{Target:X8} misses - not facing it ({Distance:F1}u away, arc is +/-{Arc} degrees).",
+						name, targetHandle, distance, CombatTargeting.SwingHalfAngleDegrees);
+
+					return false;
+				}
+
 				default:
 				{
 					_logger.LogWarning("Combat: {Player} swung at 0x{Target:X8}, which is not in their zone - refusing the swing. " +
@@ -933,10 +971,14 @@ namespace Faolan.GameServer.Combat
 		///     defender's guards you meet; the cone picks who you meet. Nothing is sent here: the caller lists the
 		///     victims in the swing's ack and then lands them with <see cref="ApplySplash" />.
 		/// </remarks>
-		/// <param name="arc">The swing's arc, or null for a swing that meets no guard (the unarmed path).</param>
+		/// <param name="arc">The swing's arc, or null for a swing that meets no guard.</param>
 		/// <param name="criticalRating">The attacker's Critical Rating for this swing, or null for a swing that cannot crit.</param>
+		/// <param name="named">
+		///     The secondaries the client's request names; only those are cleaved (<see cref="CombatTargeting.CleaveTargets" />).
+		///     Null for a caller with no request to read.
+		/// </param>
 		private IReadOnlyList<(WorldEntity Victim, uint Damage)> ResolveSplash(INetworkClient client, uint primaryHandle, uint swingDamage, ShieldArc? arc,
-			uint? criticalRating, uint criticalDamageRating)
+			uint? criticalRating, uint criticalDamageRating, IReadOnlyCollection<uint>? named = null)
 		{
 			// ZoneForEntity, not TryGetZone(MapId): the latter resolves the default instance only and cleave would do
 			// nothing in an instanced playfield.
@@ -947,7 +989,7 @@ namespace Faolan.GameServer.Combat
 			var zone = _sim.World.ZoneForEntity(player);
 			zone.TryGet(primaryHandle, out var primary);
 			var victims = CombatTargeting.CleaveTargets(zone, player, primary, CombatTargeting.DefaultCleaveReach,
-				CombatTargeting.DefaultCleaveHalfAngleDegrees, CombatTargeting.DefaultMaxCleaveTargets);
+				CombatTargeting.DefaultCleaveHalfAngleDegrees, CombatTargeting.DefaultMaxCleaveTargets, named);
 
 			var hits = new List<(WorldEntity, uint)>(victims.Count);
 			foreach (var victim in victims)

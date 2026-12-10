@@ -123,19 +123,46 @@ namespace Faolan.GameServer.Combat
 			return index < 0 ? null : (SwingDirection)index;
 		}
 
-		/// <summary>The guard arc a zone is covered by.</summary>
+		/// <summary>
+		///     The zone a player's swing came from: the direction ability on its request tail, else the key of the combo
+		///     step it is, else Overhead.
+		/// </summary>
 		/// <remarks>
-		///     The client's own collapse, not a modelling choice: <c>FUN_005edd90</c> rewrites
-		///     <c>Lower Left -&gt; Upper Left</c> and <c>Lower Right -&gt; Upper Right</c>, so a lower zone belongs to
-		///     the arc on its own side. Five zones over three arcs is why the rose stays three digits wide while the
-		///     wire alphabet is five.
+		///     A plain swing names its zone on the tail; a combo step names no ability, and its zone is the key the
+		///     player pressed to reach it (<see cref="ComboSwing.Direction" />, off <c>Combo.Actions</c>). Overhead is
+		///     the fallback for a combo with no directional grammar at all. The swing's ack, its mitigation and a
+		///     finisher's spell damage all take the zone from here, so the wire and every number agree.
+		/// </remarks>
+		public static SwingDirection SwingDirectionOf(uint tailAbility, ComboSwing? combo)
+		{
+			return DirectionFor(tailAbility) ?? combo?.Direction ?? SwingDirection.Overhead;
+		}
+
+		/// <summary>The defender's guard arc a zone is covered by.</summary>
+		/// <remarks>
+		///     <para>
+		///         A swing's side is the attacker's and an arc's side is the defender's, so the sides cross: a swing from
+		///         the attacker's left meets the defender's right arc (the rose's units digit), a swing from the right its
+		///         left arc (the hundreds digit), and an overhead swing the middle. Retail's punches measure it: each lands
+		///         one rose step of the puncher's rose-neutral value, so each states how many shields covered the arc it
+		///         struck, and this mapping predicts that count for 423 of 426 against the victim's last CombatShieldIIR,
+		///         where the uncrossed one predicts 343 (`--report shield-rose-arcs`). Over the whole corpus the same
+		///         crossing is the best mapping for player swings (757 of 965, armed rolls blurring the step) and for NPC
+		///         swings on a player (the three upper and overhead zones; too few lower-zone swings to place those).
+		///     </para>
+		///     <para>
+		///         The lower zones follow the client's own collapse: <c>FUN_005edd90</c> rewrites
+		///         <c>Lower Left -&gt; Upper Left</c> and <c>Lower Right -&gt; Upper Right</c>, so a lower zone meets
+		///         the arc its upper zone does. Five zones over three arcs is why the rose stays three digits wide while
+		///         the wire alphabet is five.
+		///     </para>
 		/// </remarks>
 		public static ShieldArc ArcOf(SwingDirection direction)
 		{
 			return direction switch
 			{
-				SwingDirection.UpperLeft or SwingDirection.LowerLeft => ShieldArc.Left,
-				SwingDirection.UpperRight or SwingDirection.LowerRight => ShieldArc.Right,
+				SwingDirection.UpperLeft or SwingDirection.LowerLeft => ShieldArc.Right,
+				SwingDirection.UpperRight or SwingDirection.LowerRight => ShieldArc.Left,
 				SwingDirection.Overhead => ShieldArc.Mid,
 				_ => throw new ArgumentOutOfRangeException(nameof(direction), direction, "unknown swing direction")
 			};
@@ -189,8 +216,8 @@ namespace Faolan.GameServer.Combat
 			var upper = random.NextDouble() < UpperShareOfASideArc;
 			return (ShieldArc)random.Next(3) switch
 			{
-				ShieldArc.Left => upper ? SwingDirection.UpperLeft : SwingDirection.LowerLeft,
-				ShieldArc.Right => upper ? SwingDirection.UpperRight : SwingDirection.LowerRight,
+				ShieldArc.Left => upper ? SwingDirection.UpperRight : SwingDirection.LowerRight,
+				ShieldArc.Right => upper ? SwingDirection.UpperLeft : SwingDirection.LowerLeft,
 				_ => SwingDirection.Overhead
 			};
 		}
