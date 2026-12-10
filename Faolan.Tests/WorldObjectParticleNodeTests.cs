@@ -38,7 +38,8 @@ namespace Faolan.Tests
 
 		// Ordinal 0 is the effect. Every shipped value was checked against the client's own RDB and resolves to a
 		// 1010207 (particle-effect) record - that check needs the RDB, so what is gated here is the shape: the ids
-		// are large, distinct, and none of them is a small enum-looking number that would suggest something else.
+		// are large, distinct, and none of them is a small enum-looking number that would suggest something else. The
+		// smallest shipped id is Kheshatta's Kaphil Bloom effect 486316, a local 1010207 record (`--report rdb-id`).
 		[Fact]
 		public async Task TheEffectSlot_HoldsResourceIds_NotSmallEnums()
 		{
@@ -46,7 +47,7 @@ namespace Faolan.Tests
 			var effects = await Slot(db, 0).ToListAsync(TestContext.Current.CancellationToken);
 
 			Assert.NotEmpty(effects);
-			Assert.All(effects, e => Assert.True(e > 1_000_000, $"effect id {e} is too small to be an RDB resource id"));
+			Assert.All(effects, e => Assert.True(e >= 100_000, $"effect id {e} is too small to be an RDB resource id"));
 		}
 
 		// The middle four are zero throughout, which is exactly why the rotation/offset order cannot be settled.
