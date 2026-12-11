@@ -906,6 +906,38 @@ namespace Faolan.Tests
 				string.Join(", ", placed.Select(p => $"{p.Name} ({p.NpcTemplateId}) on map {p.MapId}")));
 		}
 
+		// Paranoia (11176) "Sneak after Arias": the Red Hand Sentries on the night harbour docks, the escort trio and Arias
+		// stand only while it is active. In a level 1-10 barbarian capture retail streams them during the quest, removes
+		// the nine guards the moment the cutscene starts (frame 68384 on) and the trio and Arias at its end (68773), and
+		// none return. Ungated, they stood for everyone.
+		[Fact]
+		public async Task TheParanoiaGuards_StandOnlyWhileTheQuestIsActive()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var docks = await db.NpcSpawns.Where(s => s.MapId == 4022 && (s.NpcTemplateId == 11419 || s.NpcTemplateId == 9548 || s.NpcTemplateId == 8289 ||
+			                                                             (s.NpcTemplateId == 12792 && s.PositionX > 1060)))
+				.Select(s => new { s.Id, s.ShowWhileQuestId })
+				.ToListAsync(TestContext.Current.CancellationToken);
+
+			Assert.Equal(13, docks.Count);
+			Assert.All(docks, s => Assert.Equal(11176u, s.ShowWhileQuestId));
+		}
+
+		// Retail binds the Red Hand escort and Arias in formation only inside the Arias cutscene (level 1-10 barbarian
+		// capture frames 68588 and 68726, after the client's "Walk"): before it the sentries stand on their spots. A
+		// stored pair binds every placement of the type at zone load, so those pairs walked the standing dock guards in
+		// formation onto the harbour roofs. Choreography belongs to the cutscene, not to the type.
+		[Fact]
+		public async Task NoRedHandSentry_LeadsAFormation()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+			var sentries = await db.NpcTemplates.Where(t => t.Name == "Red Hand Sentry").Select(t => t.TemplateId).ToListAsync(ct);
+
+			Assert.NotEmpty(sentries);
+			Assert.Empty(await db.NpcFollowPairs.Where(f => sentries.Contains(f.LeaderTemplateId)).ToListAsync(ct));
+		}
+
 		// Once Laranga's letter is handed over, Tina's day greeting carries the Nadini question instead of "Are you Tina?":
 		// a root authored on The Barmaid's (10287) second goal, on the screen retail opened while that goal was current
 		// ("Always ready!" / "I'm looking for a sage called Nadini."). A conversations rebuild in overwrite mode drops
