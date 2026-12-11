@@ -1139,14 +1139,19 @@ away. Quesado's seven rooftop bodyguards arrive with the quest (frame 69940) and
 they are staged the same way. Count Ulric's walk from his mansion door to Bartholomo's house and back is staged for
 *The Scroll* (12540): a level 20-21 barbarian capture streams him and his two Red Hand Sentries only inside that
 step's window, and the sentries move with him through the `NpcFollowPair` (Red Hand Sentry behind Ulric) rather than
-a path of their own. Editorial, like the goal flag.
+a path of their own. In the Mausoleum, Raboz and the demon Glath-Gorleg are the crypt scene of *Kira's Crypt*
+(10223): a level 21-22 barbarian capture streams them on the cadaver floor during that step (the `RabozCamera1`/`2`
+script messages), and the next step's text has the demon kill him. Editorial, like the goal flag.
 
 An NPC a quest brings who then stays is staged by `NpcSpawn.ShowFromQuestId` instead (`WorldEntity.ShowFromQuestId`):
 streamed once the player holds the quest, active or completed. Si-Khu stands in the Thirsty Dog, on the inn door's
 arrival point, from *Letter to the King I* (12562) on: in the same capture Tina's `SiKhuSpawn` event spawns him as she
 grants it (frame 75048), the earlier visits to the inn never stream him, and the later ones always do (77996, 86742).
 The four Red Hand Guards below Quesado's meeting are staged the same way for *The Traitor*: they first stream as it is
-granted (frame 69954) and keep streaming, under the same handles, on every visit after it completes.
+granted (frame 69954) and keep streaming, under the same handles, on every visit after it completes. Valeria stands in
+the tavern beside Sigurd from the Rogue *Awakening III* hand-in to Tina (11906) on: the level 21-22 capture streams
+her there before she offers *The Battle of Tortage*, and an earlier night capture of the same character, on 11901-11905,
+streams Sigurd alone.
 
 Membership is set by hand, not derived from "a `Kill` goal that has a `TargetName`": `NoRespawn` caps a goal at
 however many spawns exist, so a derived rule turns quest 12057 (*kill 9 Vanir Polluters*, 8 spawns in the world)

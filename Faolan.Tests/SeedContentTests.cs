@@ -255,6 +255,29 @@ namespace Faolan.Tests
 			Assert.True(await db.PatrolNodes.AnyAsync(n => n.NpcSpawnId == ulric, ct), "Ulric's walk lost its route");
 		}
 
+		// Two quest scenes from a level 21-22 barbarian capture. Valeria (5299) stands in the tavern beside Sigurd
+		// once the Rogue Awakening III hand-in to Tina (11906) has started: the capture streams the two together before
+		// she offers "The Battle of Tortage", and an earlier night capture of the same character on 11901-11905 streams
+		// Sigurd alone. In the Mausoleum, Raboz and the demon Glath-Gorleg are the crypt scene of "Kira's Crypt"
+		// (10223): they stream on the cadaver floor during that step (the RabozCamera script messages) and the next
+		// step's text says the demon came out and killed him, so they are that step's alone.
+		[Fact]
+		public async Task ValeriasRevealAndKirasCrypt_AreStagedForTheirQuests()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var valeria = await db.NpcSpawns.Where(s => s.MapId == 4022 && s.NpcTemplateId == 5299)
+				.Select(s => new { s.ShowWhileQuestId, s.ShowFromQuestId }).SingleAsync(ct);
+			Assert.Null(valeria.ShowWhileQuestId);
+			Assert.Equal(11906u, valeria.ShowFromQuestId);
+
+			var crypt = await db.NpcSpawns.Where(s => s.MapId == 4565 && (s.NpcTemplateId == 5101 || s.NpcTemplateId == 5102))
+				.Select(s => s.ShowWhileQuestId).ToListAsync(ct);
+			Assert.Equal(2, crypt.Count);
+			Assert.All(crypt, q => Assert.Equal(10223u, q));
+		}
+
 		// Nadini's destiny dialogue forks by race and then by archetype, and the Mage's Awakening I (10928) is only down
 		// the Aquilonian and Mage branches: "I need your help, Nadini." (2968) leads to the screen answering
 		// "[AQUILONIAN]No, sage..." for an Aquilonian only, and its answer (2948) to "[MAGE]Glyphs on old parchment..."
