@@ -73,7 +73,7 @@ namespace Faolan.Importer.Captures
 		///     was played on and elected only against captures of that same class.
 		/// </param>
 		public static (List<NpcSpawnEntry> Spawns, List<PatrolPathEntry> Patrols, List<NpcSpawnEntry> ObservedTypes) BuildBurstTruthSpawns(IReadOnlyList<NamedCapture> captures, IReadOnlySet<string> petNames,
-			IReadOnlySet<uint> classSpecificMaps, IReadOnlySet<uint> triggerSpawnedTypes)
+			IReadOnlySet<uint> classSpecificMaps, Func<uint, uint, float, float, bool> isTriggerSpawned)
 		{
 			// Summons are dropped per capture, before anything else sees them: a pet handle is session-scoped, so the
 			// exclusion has to be too. Doing it here rather than at the placement step keeps a summon out of the
@@ -216,15 +216,16 @@ namespace Faolan.Importer.Captures
 			// captured but which are in no name roster, and creatures in the roster for which no PetIIR was ever
 			// captured. Dropping either one regresses.
 			//
-			// Trigger-spawned types go the same way, one level over. `triggerSpawnedTypes` is every creature the world
-			// puts in play through a script rather than a placement - an NpcAmbush ambusher that a quest goal
-			// advancing spawns, or an NpcEncounter boss that a proximity lure swaps into. A capture that caught one
-			// caught the trigger firing, so harvesting it as a placement is the summoned-pet failure exactly: it
+			// Trigger-spawned creatures go the same way, one level over. `isTriggerSpawned` answers for every creature
+			// the world puts in play through a script rather than a placement - an NpcAmbush ambusher that a quest goal
+			// or an object use springs, or an NpcEncounter boss that a proximity lure swaps into. A capture that caught
+			// one caught the trigger firing, so harvesting it as a placement is the summoned-pet failure exactly: it
 			// leaves the ambusher standing there permanently, for every player, regardless of quest state. Keyed by
-			// template rather than by name, because unlike the pet roster these are real tables with real ids.
+			// template rather than by name, because unlike the pet roster these are real tables with real ids, and by
+			// position too for an ambush on a fixed spot, whose type may stand elsewhere in its own right.
 			var placements = spawns
 				.Where(e => !petNames.Contains((e.Name ?? string.Empty).ToLowerInvariant()))
-				.Where(e => !triggerSpawnedTypes.Contains(e.TemplateId))
+				.Where(e => !isTriggerSpawned(e.MapId, e.TemplateId, e.X, e.Z))
 				.ToList();
 
 			// The placements are position-deduped; the types are not. A creature that loses the position dedup was

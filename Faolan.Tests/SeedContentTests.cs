@@ -887,19 +887,65 @@ namespace Faolan.Tests
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
 			var ct = TestContext.Current.CancellationToken;
 
-			var ambushers = await db.NpcAmbushes.Select(a => a.NpcTemplateId).ToListAsync(ct);
+			var ambushes = await db.NpcAmbushes.ToListAsync(ct);
 			var bosses = await db.NpcEncounters.Select(e => e.BossNpcTemplateId).ToListAsync(ct);
-			var triggerSpawned = ambushers.Concat(bosses).ToHashSet();
+			var triggerSpawned = ambushes.Select(a => a.NpcTemplateId).Concat(bosses).ToHashSet();
 			Assert.NotEmpty(triggerSpawned); // an empty set would mean the tables were lost, not that the rule is unused
 
-			var placed = await db
-				.NpcSpawns.Where(s => triggerSpawned.Contains(s.NpcTemplateId))
-				.Select(s => new { s.NpcTemplateId, s.NpcTemplate.Name, s.MapId })
-				.ToListAsync(ct);
+			// An ambush on a fixed spot claims only its spot (`NpcAmbush.Covers`): Tapah springs at the Strong Gate and
+			// also stands in the Ruins in his own right.
+			var placed = (await db
+					.NpcSpawns.Where(s => triggerSpawned.Contains(s.NpcTemplateId))
+					.Select(s => new { s.NpcTemplateId, s.NpcTemplate.Name, s.MapId, s.PositionX, s.PositionZ })
+					.ToListAsync(ct))
+				.Where(s => bosses.Contains(s.NpcTemplateId) || ambushes.Any(a => a.Covers(s.MapId, s.NpcTemplateId, s.PositionX, s.PositionZ)))
+				.ToList();
 
 			Assert.True(placed.Count == 0,
 				"trigger-spawned types with a world placement: " +
 				string.Join(", ", placed.Select(p => $"{p.Name} ({p.NpcTemplateId}) on map {p.MapId}")));
+		}
+
+		// An ambush springs on a goal's first advance or on an object's opening, never both and never neither. A row
+		// with no trigger is inert, which is what a re-harvest that drops its object leaves (the object FK is SetNull).
+		[Fact]
+		public async Task EveryAmbush_HasExactlyOneTrigger()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ambushes = await db.NpcAmbushes.ToListAsync(TestContext.Current.CancellationToken);
+
+			Assert.NotEmpty(ambushes);
+			Assert.All(ambushes, a =>
+			{
+				Assert.Equal(a.QuestDefinitionId == null, a.GoalId == null);
+				Assert.True(a.GoalId != null ^ a.TriggerWorldObjectId != null, $"ambush of type {a.NpcTemplateId} on map {a.MapId} has {(a.GoalId == null ? "no" : "two")} triggers");
+			});
+		}
+
+		// The Acheronian Ruins (4025) Strong Gate spawns closed, swings open through `object_opening` and stands open,
+		// and opening it springs Tapah on his captured spot (level 21-22 barbarian capture frame 41010; level 20-21
+		// frame 38257). The Tapah who stands further into the Ruins (and streams before the gate is ever used) stays a
+		// placement: the ambush claims only its own spot.
+		[Fact]
+		public async Task TheStrongGate_SpawnsClosed_AndSpringsTapah()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var gate = await db.WorldObjects.SingleAsync(o => o.MapId == 4025 && o.Name == "Strong Gate", ct);
+			Assert.Equal("object_closed", gate.GeometryName);
+			Assert.NotEqual(0u, gate.Kdtree);
+			Assert.Equal(1.0f, gate.OpeningSeconds);
+			Assert.Equal(955f, gate.OpenSeconds);
+
+			var ambush = await db.NpcAmbushes.SingleAsync(a => a.TriggerWorldObjectId == gate.Id, ct);
+			Assert.Equal(9745u, ambush.NpcTemplateId);
+			Assert.Equal(349.8f, ambush.SpotX!.Value, 0.1f);
+			Assert.Equal(151.2f, ambush.SpotZ!.Value, 0.1f);
+
+			var standing = await db.NpcSpawns.Where(s => s.MapId == 4025 && s.NpcTemplateId == 9745).Select(s => new { s.PositionX, s.PositionZ }).ToListAsync(ct);
+			Assert.Single(standing);
+			Assert.False(ambush.Covers(4025, 9745, standing[0].PositionX, standing[0].PositionZ));
 		}
 
 		// No shipped goal carries kind 0, because the wire never sends one. The tag takes 5/8/9/10/12/20/22/23/24/25

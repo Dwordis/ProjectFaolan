@@ -2396,10 +2396,22 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<float>("DelaySeconds")
                         .HasColumnType("REAL");
 
-                    b.Property<uint>("GoalId")
+                    b.Property<uint?>("GoalId")
                         .HasColumnType("INTEGER");
 
-                    b.Property<uint>("QuestDefinitionId")
+                    b.Property<uint?>("QuestDefinitionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<float?>("SpotX")
+                        .HasColumnType("REAL");
+
+                    b.Property<float?>("SpotY")
+                        .HasColumnType("REAL");
+
+                    b.Property<float?>("SpotZ")
+                        .HasColumnType("REAL");
+
+                    b.Property<uint?>("TriggerWorldObjectId")
                         .HasColumnType("INTEGER");
 
                     b.HasKey("MapId", "NpcTemplateId");
@@ -2409,6 +2421,8 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.HasIndex("NpcTemplateId");
 
                     b.HasIndex("QuestDefinitionId");
+
+                    b.HasIndex("TriggerWorldObjectId");
 
                     b.ToTable("NpcAmbushes");
                 });
@@ -4427,6 +4441,12 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<uint>("ObjectId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<float?>("OpenSeconds")
+                        .HasColumnType("REAL");
+
+                    b.Property<float?>("OpeningSeconds")
+                        .HasColumnType("REAL");
+
                     b.Property<uint?>("PickupItemId")
                         .HasColumnType("INTEGER");
 
@@ -5494,8 +5514,7 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.HasOne("Faolan.Core.Database.Tables.QuestGoalDefinition", "Goal")
                         .WithMany()
                         .HasForeignKey("GoalId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.HasOne("Faolan.Core.Database.Tables.Map", "Map")
                         .WithMany()
@@ -5512,8 +5531,12 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "QuestDefinition")
                         .WithMany()
                         .HasForeignKey("QuestDefinitionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Faolan.Core.Database.Tables.WorldObject", "TriggerWorldObject")
+                        .WithMany()
+                        .HasForeignKey("TriggerWorldObjectId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Goal");
 
@@ -5522,6 +5545,8 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Navigation("NpcTemplate");
 
                     b.Navigation("QuestDefinition");
+
+                    b.Navigation("TriggerWorldObject");
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.NpcChatter", b =>

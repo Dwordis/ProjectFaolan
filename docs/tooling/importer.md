@@ -195,7 +195,8 @@ Rules and edge cases:
   New types are added and stored types are left untouched. A route attaches only to a spawn the run added, and
   (type, spell) pairs are only added. The report lists every addition per map, which is the line to read before
   committing. NPCs that a quest script spawns (a dialogue `{spawn ...}`, a cutscene) become permanent placements
-  here exactly as they do in overwrite; only `NpcAmbushes` and `NpcEncounters` keep a trigger spawn out.
+  here exactly as they do in overwrite; only `NpcAmbushes` and `NpcEncounters` keep a trigger spawn out (an ambush
+  on a fixed spot only on that spot, `NpcAmbush.Covers`).
 
   The radius collapses a group: a camp of NPCs of one name standing within 25u of each other appends as the few
   the first capture's stored rows cover. Follow an append with the opt-in `npc-fill` module (`NpcFillModule`,
