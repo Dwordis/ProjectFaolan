@@ -906,6 +906,23 @@ namespace Faolan.Tests
 				string.Join(", ", placed.Select(p => $"{p.Name} ({p.NpcTemplateId}) on map {p.MapId}")));
 		}
 
+		// Once Laranga's letter is handed over, Tina's day greeting carries the Nadini question instead of "Are you Tina?":
+		// a root authored on The Barmaid's (10287) second goal, on the screen retail opened while that goal was current
+		// ("Always ready!" / "I'm looking for a sage called Nadini."). A conversations rebuild in overwrite mode drops
+		// every root, this one included; the test is what notices.
+		[Fact]
+		public async Task Tina_AfterTheLetter_AsksAboutNadini()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var root = await db.ConversationEntries.Include(e => e.Node).SingleAsync(e => e.NpcTemplateId == 2805 && e.ConditionGoalId == 7363, ct);
+			Assert.Equal((10287u, QuestState.Active, 4020u), (root.ConditionQuestId!.Value, root.ConditionQuestState!.Value, root.MapId!.Value));
+			Assert.Equal("50002:4221,50001:2041,50001:0", root.Node.ContentKey);
+			Assert.Contains(await db.ConversationEntries.Where(e => e.NpcTemplateId == 2805 && e.ConditionGoalId == null).Select(e => new { e.ConditionQuestId, e.MapId }).ToListAsync(ct),
+				e => e.ConditionQuestId == 10287 && e.MapId == 4020); // the letter greeting it refines
+		}
+
 		// An ambush springs on a goal's first advance or on an object's opening, never both and never neither. A row
 		// with no trigger is inert, which is what a re-harvest that drops its object leaves (the object FK is SetNull).
 		[Fact]

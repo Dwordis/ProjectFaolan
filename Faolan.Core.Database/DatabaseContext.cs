@@ -628,6 +628,10 @@ namespace Faolan.Core.Database
 			// unknown", not delete the dialogue (see ConversationEntry.TriggerWorldObjectId).
 			modelBuilder.Entity<ConversationEntry>().HasOne(e => e.TriggerWorldObject).WithMany().OnDelete(DeleteBehavior.SetNull);
 
+			// A goal-gated root goes with its goal: the goal is part of its derived Id, so a root that lost it would no
+			// longer match its own key, and without the goal it duplicates the quest-gated root it refines.
+			modelBuilder.Entity<ConversationEntry>().HasOne(e => e.ConditionGoal).WithMany().OnDelete(DeleteBehavior.Cascade);
+
 			// An ambush goes with its quest and goal, as it did while they were required. Its object trigger is SetNull,
 			// like the conversation trigger above: a re-harvest that drops the object leaves the hand-authored row
 			// standing with no trigger, which SeedContentTests.EveryAmbush_HasExactlyOneTrigger reports, rather than
