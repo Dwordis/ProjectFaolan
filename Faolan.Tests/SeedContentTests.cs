@@ -207,18 +207,52 @@ namespace Faolan.Tests
 		}
 
 		// Ulric and Quesado meet in the Noble District alley only for "The Traitor" (11179): a level 1-10 barbarian
-		// capture streams them while that quest is active and never on the earlier night visits close by.
+		// capture streams them while that quest is active and never on the earlier night visits close by (Nadini, ~55u
+		// away, streams twice before it). The quest brings two groups with them. Quesado's seven rooftop bodyguards are
+		// fought and gone by its end, so they are the step's alone; the four Red Hand Guards below keep streaming under
+		// the same handles long after it completes, across a trip to the Volcano, so they stay once brought.
 		[Fact]
-		public async Task UlricAndQuesado_AreStagedForTheTraitor()
+		public async Task TheTraitorsAlleyScene_IsStagedForTheTraitor()
 		{
 			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
 			var ct = TestContext.Current.CancellationToken;
 
-			var staged = await db.NpcSpawns.Where(s => s.MapId == 4022 && (s.NpcTemplate.Name == "Ulric" || s.NpcTemplate.Name == "Quesado"))
-				.Select(s => s.ShowWhileQuestId).ToListAsync(ct);
+			var alley = await db.NpcSpawns
+				.Where(s => s.MapId == 4022 && s.PositionX > 950 && s.PositionX < 995 && s.PositionZ > 630 && s.PositionZ < 690)
+				.Select(s => new { s.NpcTemplate.Name, s.ShowWhileQuestId, s.ShowFromQuestId }).ToListAsync(ct);
 
-			Assert.Equal(2, staged.Count);
-			Assert.All(staged, q => Assert.Equal(11179u, q));
+			var meeting = alley.Where(s => s.Name is "Ulric" or "Quesado" or "Quesado's Bodyguard").ToList();
+			Assert.Equal(9, meeting.Count);
+			Assert.All(meeting, s => Assert.Equal(11179u, s.ShowWhileQuestId));
+
+			var guards = alley.Where(s => s.Name == "Red Hand Guard").ToList();
+			Assert.Equal(4, guards.Count);
+			Assert.All(guards, s =>
+			{
+				Assert.Null(s.ShowWhileQuestId);
+				Assert.Equal(11179u, s.ShowFromQuestId);
+			});
+		}
+
+		// Count Ulric walks from his mansion door to Bartholomo's house and back with two Red Hand Sentries in tow, only
+		// while "The Scroll" (12540) is active: a level 20-21 barbarian capture streams the three inside that step's
+		// window and never on the later visits to the door once it is done. The sentries get no path of their own; they
+		// move with him, which is the formation-follow pair.
+		[Fact]
+		public async Task UlricsWalk_IsStagedForTheScroll()
+		{
+			await using var db = new DatabaseContext(TestDb.ReadOnly(TestDb.GameDatabase));
+			var ct = TestContext.Current.CancellationToken;
+
+			var walk = await db.NpcSpawns.Where(s => s.MapId == 4022 && (s.NpcTemplateId == 9746 || s.NpcTemplateId == 12792)
+			                                         && s.PositionX > 1005 && s.PositionX < 1025 && s.PositionZ > 640 && s.PositionZ < 660)
+				.Select(s => new { s.NpcTemplateId, s.ShowWhileQuestId }).ToListAsync(ct);
+
+			Assert.Equal([9746u, 12792u, 12792u], walk.Select(s => s.NpcTemplateId).Order());
+			Assert.All(walk, s => Assert.Equal(12540u, s.ShowWhileQuestId));
+			Assert.True(await db.NpcFollowPairs.AnyAsync(p => p.FollowerTemplateId == 12792 && p.LeaderTemplateId == 9746, ct));
+			var ulric = await db.NpcSpawns.Where(s => s.MapId == 4022 && s.NpcTemplateId == 9746).Select(s => s.Id).SingleAsync(ct);
+			Assert.True(await db.PatrolNodes.AnyAsync(n => n.NpcSpawnId == ulric, ct), "Ulric's walk lost its route");
 		}
 
 		// Nadini's destiny dialogue forks by race and then by archetype, and the Mage's Awakening I (10928) is only down
