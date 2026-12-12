@@ -15,12 +15,13 @@ namespace Faolan.Core.Database.Tables
 	///         friend?" (option 19655, the quest Evil Deeds of Evil Men, 14792) only once Traces of the Past (10607) is
 	///         taken: in a 5-10 bear shaman capture his marker goes silver at the Gutting the Beasts grant and gold again
 	///         only just before 14792 is granted (frames 73686, 74305, 107542), while menus carrying the offer were stored
-	///         under unrelated gates too. Laranga offers his city quests (Bushwhacking, Stalkers in the Wild, The Unwritten
-	///         Law) only once he has let the player in: no capture shows them before it, and his greetings recorded after it are
-	///         otherwise borrowed for a player still outside. The row names The Barmaid (10287), which Laranga grants at that
-	///         moment in all three captures that reach the gate; The Guard (10286) is held active from Turach's hand-in, so
-	///         it cannot tell the two sides of the gate apart. Turach, outside the gate, holds his ("That is a fine weapon.", The Wine Cellar) the
-	///         same way: every capture walks straight from his stonebrick hand-in to Laranga.
+	///         under unrelated gates too. Laranga offers his city quests (Bushwhacking, Stalkers in the
+	///         Wild, The Unwritten Law) only once Tina has his letter (<see cref="AfterFirstGoal" />); his greetings recorded
+	///         after it are otherwise borrowed for a player who has not delivered it. Turach, outside the gate, holds his
+	///         ("That is a fine weapon.", The Wine Cellar) until Laranga lets the player in, which is when The Barmaid (10287)
+	///         is granted in all three captures that reach the gate: every capture walks straight from his stonebrick hand-in
+	///         to Laranga. So does Ninus, whom every capture meets past the gate. The Guard (10286) cannot mark the gate: it is
+	///         held active from Turach's hand-in to Laranga.
 	///     </para>
 	///     <para>
 	///         Several rows for one option are alternatives: any one met shows it. Authored from the captures rather than
@@ -40,6 +41,14 @@ namespace Faolan.Core.Database.Tables
 
 		/// <summary>The quest the player must have taken, in either state.</summary>
 		public uint QuestId { get; set; }
+
+		/// <summary>
+		///     The quest must also be past its first goal: that goal met, or the quest completed. Laranga offers his city
+		///     quests only once The Barmaid's (10287) first goal, handing Tina his letter (400), is met: no capture talks to
+		///     him between the gate and the letter, and the 5-10 bear shaman capture shows them while the quest's second goal,
+		///     asking Tina about Nadini, is still open (frame 44684).
+		/// </summary>
+		public bool AfterFirstGoal { get; set; }
 
 		[ForeignKey(nameof(QuestId))]
 		public virtual QuestDefinition Quest { get; set; } = null!;

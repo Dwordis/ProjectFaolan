@@ -1242,6 +1242,9 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<uint>("QuestId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("AfterFirstGoal")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("NpcTemplateId", "OptionId", "QuestId");
 
                     b.HasIndex("QuestId");

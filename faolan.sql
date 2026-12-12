@@ -206185,13 +206185,18 @@ INSERT INTO "ConversationEdges" ("Id", "ConditionArchetype", "ConditionQuestId",
 (4286210962, NULL, NULL, NULL, NULL, NULL, 2387817114, NULL, 1299, 2166445635),
 (4290096924, NULL, NULL, NULL, NULL, NULL, 224838523, NULL, 14999, 3937883601),
 (4292013937, NULL, NULL, NULL, NULL, NULL, 3063667470, NULL, 15811, 284964284);
-INSERT INTO "ConversationOptionRequirements" ("NpcTemplateId", "OptionId", "QuestId") VALUES
-(951, 8156, 10287),
-(951, 8431, 10287),
-(956, 10137, 10287),
-(956, 14659, 10287),
-(956, 17637, 10287),
-(14499, 19655, 10607);
+INSERT INTO "ConversationOptionRequirements" ("NpcTemplateId", "OptionId", "QuestId", "AfterFirstGoal") VALUES
+(951, 8156, 10287, FALSE),
+(951, 8431, 10287, FALSE),
+(956, 10137, 10287, TRUE),
+(956, 14659, 10287, TRUE),
+(956, 17637, 10287, TRUE),
+(2485, 1300, 10287, FALSE),
+(2485, 2129, 10287, FALSE),
+(2485, 8780, 10287, FALSE),
+(2485, 14643, 10287, FALSE),
+(2485, 14648, 10287, FALSE),
+(14499, 19655, 10607, FALSE);
 INSERT INTO "ConversationOptionWithdrawals" ("NpcTemplateId", "OptionId", "QuestId", "QuestState") VALUES
 (956, 1061, 10915, 1);
 INSERT INTO "ConversationPackets" ("ConversationNodeId", "Sequence", "Autoface", "Env", "Field", "Flag", "HeadPaddingY", "SenderInstance", "ShotEmphasis", "ShotFov", "ShotSize", "ShotTilt", "ShotType", "SubOpcode") VALUES
