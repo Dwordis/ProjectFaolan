@@ -599,7 +599,10 @@ around a captured hand-in (14 of 14). So `ConversationService` holds the answer'
 hand-in was picked from. The quest stays open and nothing is granted (a 17-18 barbarian capture, frames
 19281-19284). The refusal is that NPC's own line. The importer stores a captured Keep as a node that opens with
 the same hand-in line as the trade node, and `ConversationService.RefusalNodeFor` finds it. An NPC with no captured
-Keep re-serves the screen the hand-in was picked from instead.
+Keep re-serves the screen the hand-in was picked from instead, inside the window that is still open: the line and
+the answers only, as retail sends after every Keep. That screen's own window-open would make the client close its
+window, and the answer it sent next would land in no conversation. An answer that does arrive with no conversation
+behind it closes the window it names, so the player is never left locked in a dialogue.
 
 **A `QuestIIR` means the quest changed state, so it appears only on the third shape.** The fourteen captured
 `Progress`/`Advanced` frames carry none — an active-refresh after every objective tick is a packet retail does
