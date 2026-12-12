@@ -18,7 +18,8 @@ namespace Faolan.Core.Database.Tables
 	///         under unrelated gates too. Laranga offers his city quests (Bushwhacking, Stalkers in the Wild, The Unwritten
 	///         Law) only once he has let the player in, which is The Guard (10286), granted and completed in the one turn-in
 	///         at the gate: no capture shows them before it, and his greetings recorded after it are otherwise borrowed for a
-	///         player still in shackles.
+	///         player still in shackles. Turach, outside the gate, holds his ("That is a fine weapon.", The Wine Cellar) the
+	///         same way: every capture walks straight from his stonebrick hand-in to Laranga.
 	///     </para>
 	///     <para>
 	///         Several rows for one option are alternatives: any one met shows it. Authored from the captures rather than
