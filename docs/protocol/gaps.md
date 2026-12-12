@@ -410,20 +410,17 @@ send the same; what `2` and `3` mean is simply not in the corpus, and
 `FriendState.Online` stays a `bool` rather than gaining three invented names for two unobserved values.
 
 
-### The skill-point curve above level 1, 5, 23, 24 and 80
-Open work tracked in Gitea #507. [V0: the skill-point pool for the 75 uncaptured levels] `CharacterStatId.SkillPoints`
-(stat `0x0F3`) is the pool the client reports as "gained N skillpoints", and it is a pure function of LEVEL —
-identical for every character at a level regardless of class (two level-23 characters of different classes both
-carry 402; two level-24 characters both carry 642). So it is not an award to grant on a trigger.
+### The skill points a level-up awards
+Open work tracked in Gitea #507. [V0: the per-level skill-point award above level 6] `CharacterStatId.SkillPoints`
+(stat `0x0F3`) is the pool the client shows as "points to distribute". It is what the character has left unspent,
+so it is not a function of level: two level-6 characters carry 190 and 182. Retail restates it in a `StatIIR`
+within a few frames of each `NewLevelIIR`, so the award is the pool after the ding less the last pool before it.
 
-What is missing is 75 of the 80 rows. The five measured are 0, 154, 402, 642, 1892 at levels 1, 5, 23, 24, 80,
-and that is **not** a smooth curve — 23→24 jumps 240 in one level while 5→23 averages under 14 — so it is a
-per-level table with no formula to interpolate. `SkillPointCurve` therefore returns null for an unmeasured level
-rather than inventing a value the client would display as authoritative.
-
-It is not in the client data tables: 1000505–1000508, 1000511, 1000513, 1000514 and 1000516 were dumped and
-none contains 154, 402, 642 or 1892 in either endianness. The cheap source is captures, not RE — one login
-snapshot per level fills a row with no decoding at all.
+Measured over every dump carrying both: +20 at each of levels 2-5 (21 level-ups, six classes, one +76 outlier),
++110 at level 6, and +20 to +52 at levels 7-20 with no trend by level or class (12 level-ups; two level-9 dings
+gained +20 and +52). `SkillPointAward` uses those values and +36, the mean, from level 7 on; it is provisional, and
+each captured ding with a pool on both sides narrows it. `SkillPointService.AwardLevelUp` adds it to the stored pool
+and restates it.
 
 ### What records a learned tradeskill
 Open work tracked in Gitea #735. [V0: what records a learned tradeskill] A character must LEARN a tradeskill profession,

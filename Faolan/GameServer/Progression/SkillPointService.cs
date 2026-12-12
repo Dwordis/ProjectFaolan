@@ -5,6 +5,8 @@ using Faolan.Core.Database.Repositories;
 using Faolan.Core.Enums;
 using Faolan.Core.Network;
 using Faolan.Core.Network.Codecs.Combat;
+using Faolan.Core.Network.Codecs.FullCharSnapshot;
+using Faolan.Core.Progression;
 using Faolan.GameServer.World;
 using Microsoft.Extensions.Logging;
 
@@ -50,6 +52,47 @@ namespace Faolan.GameServer.Progression
 		{
 			_database = database;
 			_logger = logger;
+		}
+
+		/// <summary>
+		///     Adds the points a level-up from <paramref name="previousLevel" /> to <paramref name="newLevel" /> earns
+		///     (<see cref="SkillPointAward" />) to the stored pool, and restates the pool as retail does right after the
+		///     ding: one <c>StatIIR</c> carrying the new total.
+		/// </summary>
+		/// <remarks>
+		///     A character with no stored sheet (one created here, whose logins use the baseline skeleton) has its pool
+		///     only on that skeleton, at 0. The skeleton is stored for it first, so the award - and every later spend,
+		///     which refuses a pool with no row - survives a relog, and the login snapshot is unchanged but for the pool.
+		/// </remarks>
+		public async Task AwardLevelUp(INetworkClient client, uint previousLevel, uint newLevel)
+		{
+			var character = client.Session.Character;
+			var award = SkillPointAward.Between(previousLevel, newLevel);
+			if (character == null || award == 0)
+				return;
+
+			var sheet = (await _database.GetCharacterStats(character.Id)).Where(s => SubClassStatBlock.SheetStatIds.Contains((uint)s.StatId)).ToArray();
+			uint pool;
+			if (sheet.Length == 0)
+			{
+				var fresh = SubClassStatBlock.FreshSheet();
+				pool = fresh.First(s => s.Id == (uint)Pool).Value + award;
+				await _database.AppendCharacterStats(character.Id, [.. fresh.Select(s => ((CharacterStatId)s.Id, s.Id == (uint)Pool ? pool : s.Value))]);
+			}
+			else
+			{
+				pool = (sheet.FirstOrDefault(s => s.StatId == Pool)?.Value ?? 0) + award;
+				await _database.SaveCharacterStats(character.Id, new Dictionary<CharacterStatId, uint> { [Pool] = pool });
+			}
+
+			await WorldIir.Send(client, BuildPool(character.Id, pool));
+			_logger.LogInformation("Character {CharacterId} reached level {Level}: +{Award} skillpoint(s), {Pool} to distribute.", character.Id, newLevel, award, pool);
+		}
+
+		/// <summary>The pool restated at its new total: an ordinary character <c>StatIIR</c> for stat 0x0F3.</summary>
+		internal static byte[] BuildPool(uint characterId, uint pool)
+		{
+			return StatCodec.Build(StatIirs.ForCharacter(characterId, (uint)Pool, pool));
 		}
 
 		// c2s SkillIIR: move points out of the pool and into one or more skills, then restate both on the wire.

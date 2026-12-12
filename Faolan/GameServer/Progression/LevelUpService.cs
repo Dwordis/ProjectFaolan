@@ -39,11 +39,16 @@ namespace Faolan.GameServer.Progression
 		// The live world model: a ding must move the player entity's level too, not just the row.
 		private readonly WorldSimulation _sim;
 
-		public LevelUpService(ICatalogRepository catalog, ICharacterProgressionRepository progression, WorldSimulation sim, ILevelUpOutbound? outbound, ILogger logger)
+		// The skill-point pool a ding adds to.
+		private readonly SkillPointService _skillPoints;
+
+		public LevelUpService(ICatalogRepository catalog, ICharacterProgressionRepository progression, WorldSimulation sim, SkillPointService skillPoints,
+			ILevelUpOutbound? outbound, ILogger logger)
 		{
 			_catalog = catalog;
 			_progression = progression;
 			_sim = sim;
+			_skillPoints = skillPoints;
 			_outbound = outbound;
 			_logger = logger;
 		}
@@ -148,6 +153,10 @@ namespace Faolan.GameServer.Progression
 				foreach (var combo in await _catalog.GetClassCombosUnlockedBetween(character.Class, lvl - 1, lvl))
 					await WorldIir.Send(client, ComboBookCodec.Build(instance, combo.Id));
 			}
+
+			// The skill points the levels earned, and the pool restated: retail's StatIIR for 0x0F3 follows the NewLevelIIR
+			// within a few frames (SkillPointAward).
+			await _skillPoints.AwardLevelUp(client, previousLevel, character.Level);
 
 			// The rating quad is level-derived (`400 x level - 300`), so the ding invalidates the copy the login
 			// snapshot carried - and retail restates it right here: 15 of the 18 captured `NewLevelIIR` events are

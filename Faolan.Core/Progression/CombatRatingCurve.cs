@@ -9,7 +9,7 @@ namespace Faolan.Core.Progression
 	/// </summary>
 	/// <remarks>
 	///     <para>
-	///         Unlike <see cref="SkillPointCurve" /> next door, this one is a formula, and an exact one:
+	///         Unlike <see cref="SkillPointAward" /> next door, this one is a formula, and an exact one:
 	///         <c>400 x level - 300</c>. Level 1 is 100 and every level adds 400, so level 80 is 31,700.
 	///     </para>
 	///     <para>
