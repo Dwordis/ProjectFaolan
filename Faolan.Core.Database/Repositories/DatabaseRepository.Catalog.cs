@@ -30,6 +30,13 @@ namespace Faolan.Core.Database.Repositories
 		///     <paramref name="level" />, in the order a ding to that level grants them as <c>CharacterActionIIR</c>s.
 		/// </summary>
 		Task<uint[]> GetClassAutotrainFeatsAt(ConanClass @class, uint level);
+
+		/// <summary>
+		///     Every class's whole auto-train schedule, each feat with the level it is granted at and its base index, cached
+		///     for the process. The player spawn derives the class half of a character's skill list from it
+		///     (<c>PlayerSpawnScaffoldRows.TryApplyFrom</c>).
+		/// </summary>
+		Task<IReadOnlyDictionary<ConanClass, ClassAutotrainFeat[]>> GetClassAutotrainSchedules();
 		Task<Combo[]> GetCombos();
 		Task<ClassComboScaling[]> GetClassComboScalings();
 		Task<uint[]> GetClassSpellsUnlockedBetween(ConanClass @class, uint fromLevelExclusive, uint toLevelInclusive);
@@ -63,6 +70,7 @@ namespace Faolan.Core.Database.Repositories
 	public partial class DatabaseRepository
 	{
 		private Task<IReadOnlyDictionary<string, MorphTarget>>? _morphTargetRegistry;
+		private Task<IReadOnlyDictionary<ConanClass, ClassAutotrainFeat[]>>? _classAutotrainSchedules;
 
 		public async Task<Ability?> GetAbility(uint id)
 		{
@@ -404,6 +412,24 @@ namespace Faolan.Core.Database.Repositories
 		///     held for the process rather than queried per spawn. Two callers racing the first read is harmless: they
 		///     build the same dictionary and one of them wins.
 		/// </remarks>
+		public Task<IReadOnlyDictionary<ConanClass, ClassAutotrainFeat[]>> GetClassAutotrainSchedules()
+		{
+			return _classAutotrainSchedules ??= LoadClassAutotrainSchedules();
+		}
+
+		private async Task<IReadOnlyDictionary<ConanClass, ClassAutotrainFeat[]>> LoadClassAutotrainSchedules()
+		{
+			await using var ctx = await _contextFactory.CreateDbContextAsync();
+			var rows = await (from e in ctx.FeatClassEntries.AsNoTracking().Where(e => e.Autotrain)
+							  join m in ctx.FeatIdMaps on e.FeatId equals m.WireFeatId into maps
+							  from m in maps.DefaultIfEmpty()
+							  select new { e.Class, e.FeatId, e.Level, BaseIndex = m == null ? (uint?)null : m.BaseIndex }).ToListAsync();
+
+			// A row with no class belongs to no schedule.
+			return rows.Where(r => r.Class != null).GroupBy(r => r.Class!.Value)
+				.ToDictionary(g => g.Key, g => g.Select(r => new ClassAutotrainFeat(r.FeatId, r.Level, r.BaseIndex)).ToArray());
+		}
+
 		public Task<IReadOnlyDictionary<string, MorphTarget>> GetMorphTargetRegistry()
 		{
 			return _morphTargetRegistry ??= LoadMorphTargetRegistry();

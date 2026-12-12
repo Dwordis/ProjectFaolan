@@ -418,6 +418,15 @@ The feat-window request/reply opcodes exist in `Opcodes.cs`; these are unobserve
     ding from 2 to 5 (`DingFeatGrantTests`). Without the progression entry the
     client keeps the login level's attributes and health until a relog while the server's ceiling moves on: a ranger
     dinged from 1 to 5 drew 237 health against the server's 309.
+  - **The class's auto-trained feats**, which are class and level again. Retail's spawn carries them all, the ding
+    grants above accumulated: of the ids that share a `FeatIdMaps.BaseIndex`, only the highest wire id stays. That is
+    the class's auto-train ids on 224 of the 227 distinct player skill lists in the captures, every class and levels 1
+    to 80; the other three differ by one rank of one feat at a level the capture crossed. The line is the base index,
+    not the id's hundreds (a barbarian's `8305` gives way to `305101`, both base index 83, at level 5). The spawn
+    derives them from the schedule at the character's level (`PlayerSpawnScaffoldRows.WithClassAutotrain`,
+    `ClassAutotrainSkillListTests`), because a character that reached its level without dinging on this server has
+    none of the later grants stored, and those feats carry the skill caps the client lists a skill by: without them
+    a level-6 barbarian's skill page shows Climbing and Run Speed and loses Hide in Shadows and Perception.
   - **The tradeskill profession rungs**, which are what that player had **trained** (`.tradeskill` →
     `AddCharacterFeats`, [tradeskill-recipes.md](tradeskill-recipes.md); open work tracked in Gitea #735). The
     captured Necromancer's were `Weaponsmith`/`Armorsmith Grandmaster` and four Masters; the Demonologist's eight more at its own ranks; the Assassin's a lone
