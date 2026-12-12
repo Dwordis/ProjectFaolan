@@ -163,7 +163,7 @@ is what stops a captured NPC and an ambient one of the same creature standing in
 
 The link is a downstream STAMP: `--only npcs` delete+reinserts `NpcSpawns` and the FK comes back NULL with the
 row COUNTS unchanged, so a `--dry-run` delta shows nothing. After a spawn-harvest change run the full import, or
-`--only rdb-npc-spawns --mode overwrite`.
+`--only rdb-npc-spawns --mode overwrite --allow-overwrite`.
 
 ## Limits (why this doesn't fix every missing NPC)
 

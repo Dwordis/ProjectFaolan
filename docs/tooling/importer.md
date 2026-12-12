@@ -144,6 +144,22 @@ constants: the quest seeds (`SeedBeachQuestGoals`, `SeedCasildaChain`, `SeedCasi
 `QuestGoalWiring`; `UniqueNpcHomes` lives in `NpcImportOps` (`npcs`); the pet-summon roster and Frozen Hatred's
 fatality proc live in `spell-effects`.
 
+## Existing data is kept
+
+Every run is additive unless it is given `--allow-overwrite`. `KeepExistingGuard` copies each table when the run's
+transaction opens and, after the last module, puts back every row a module deleted and every value it changed in a
+row that was already there. What survives is new rows and empty fields filled, empty meaning NULL, zero or the empty
+string, judged per column. The run prints what it put back, table by table, with the columns.
+
+The reason is that a capture is a partial view. One that saw a quest from another journal state, a loot id reused
+for something else, or a level snapshot, would otherwise replace values earlier captures and hand fixes set: a
+quest losing its goal and map marker, a goal retargeted, a world object renamed after a reused loot id. The guard
+holds for every module, so none needs its own rule for it, and a `--dry-run` shows the guarded result.
+
+`--allow-overwrite` turns it off for the run, for a deliberate rebuild or a fix to importer logic that must rewrite
+existing values. `--mode overwrite`, globally or for one module, is refused without it. A module that supports only
+overwrite and falls back to it (`map-loot`, the conversation rebuild) stays guarded: it can add, not replace.
+
 ## Write modes (`--mode`)
 
 The write strategy is an explicit, selectable dimension — orthogonal to *which* modules run:
@@ -266,6 +282,8 @@ Selection (mutually exclusive; default = every InDefaultSet module)
 Modifiers
   --dry-run            run everything, print the per-table delta, write NOTHING
   --mode <m>           insert | upsert (default) | overwrite — global write strategy
+  --allow-overwrite    let the run change and delete existing rows (off: a run only adds rows and fills empty
+                       fields); --mode overwrite requires it
                        per-module override: --mode npcs=overwrite,items=insert
   --force              permit overwrite on guarded modules — `characters` is the one that consumes it,
                        because its overwrite rebuilds every capture-imported character (needed only

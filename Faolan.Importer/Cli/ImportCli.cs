@@ -55,6 +55,11 @@ namespace Faolan.Importer.Cli
 
 			var (mode, overrides) = ParseMode(options.Mode);
 			var dryRun = options.DryRun;
+			if (!options.AllowOverwrite && (mode == WriteMode.Overwrite || overrides.ContainsValue(WriteMode.Overwrite)))
+			{
+				await Console.Error.WriteLineAsync("--mode overwrite replaces data that already exists; add --allow-overwrite to confirm.");
+				return 1;
+			}
 			var force = options.Force;
 
 			// Provider and connection come from the shared config - the same database the server uses; see CliConfig.
@@ -175,6 +180,7 @@ namespace Faolan.Importer.Cli
 				Mode = mode,
 				ModeOverrides = overrides,
 				DryRun = dryRun,
+				AllowOverwrite = options.AllowOverwrite,
 				Force = force,
 				Out = Console.Out
 			};

@@ -26,6 +26,13 @@ namespace Faolan.Importer.Cli
 
 			await using var tx = await ctx.Db.Database.BeginTransactionAsync();
 
+			var guard = ctx.AllowOverwrite
+				? null
+				: await KeepExistingGuard.CaptureAsync(ctx.Db);
+			await ctx.Out.WriteLineAsync(guard == null
+				? "Existing data: --allow-overwrite - modules may change and delete existing rows."
+				: "Existing data: kept - this run only adds rows and fills empty fields.");
+
 			for (var i = 0; i < plan.Count; i++)
 			{
 				var module = plan[i];
@@ -64,6 +71,9 @@ namespace Faolan.Importer.Cli
 
 				await ctx.Out.WriteLineAsync($"[{module.Name}] {result.Summary}");
 			}
+
+			if (guard != null)
+				await guard.RestoreAsync(ctx.Out);
 
 			var after = await TableSnapshot.CaptureAsync(ctx.Db);
 			TableSnapshot.PrintDelta(before, after, ctx.Out);
