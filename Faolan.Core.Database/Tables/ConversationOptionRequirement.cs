@@ -16,9 +16,10 @@ namespace Faolan.Core.Database.Tables
 	///         taken: in a 5-10 bear shaman capture his marker goes silver at the Gutting the Beasts grant and gold again
 	///         only just before 14792 is granted (frames 73686, 74305, 107542), while menus carrying the offer were stored
 	///         under unrelated gates too. Laranga offers his city quests (Bushwhacking, Stalkers in the Wild, The Unwritten
-	///         Law) only once he has let the player in, which is The Guard (10286), granted and completed in the one turn-in
-	///         at the gate: no capture shows them before it, and his greetings recorded after it are otherwise borrowed for a
-	///         player still in shackles. Turach, outside the gate, holds his ("That is a fine weapon.", The Wine Cellar) the
+	///         Law) only once he has let the player in: no capture shows them before it, and his greetings recorded after it are
+	///         otherwise borrowed for a player still outside. The row names The Barmaid (10287), which Laranga grants at that
+	///         moment in all three captures that reach the gate; The Guard (10286) is held active from Turach's hand-in, so
+	///         it cannot tell the two sides of the gate apart. Turach, outside the gate, holds his ("That is a fine weapon.", The Wine Cellar) the
 	///         same way: every capture walks straight from his stonebrick hand-in to Laranga.
 	///     </para>
 	///     <para>
