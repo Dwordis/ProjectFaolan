@@ -159330,6 +159330,8 @@ INSERT INTO "QuestLineRewards" ("QuestLineId", "Pos", "ItemTemplateId", "Optiona
 (3838, 4, 5055932, TRUE, 1, 30045, 4),
 (3838, 5, 5055909, TRUE, 1, 30045, 5),
 (3838, 6, 5055908, TRUE, 1, 30030, 6);
+INSERT INTO "RotatingGreetings" ("NpcTemplateId") VALUES
+(956);
 INSERT INTO "Shops" ("NpcTemplateId", "MaxSize", "VendorName") VALUES
 (9383, 40, 'Telamon'),
 (9384, 160, 'Dimas'),

@@ -3889,6 +3889,16 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.ToTable("RespawnPoints");
                 });
 
+            modelBuilder.Entity("Faolan.Core.Database.Tables.RotatingGreeting", b =>
+                {
+                    b.Property<uint>("NpcTemplateId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("NpcTemplateId");
+
+                    b.ToTable("RotatingGreetings");
+                });
+
             modelBuilder.Entity("Faolan.Core.Database.Tables.Shop", b =>
                 {
                     b.Property<uint>("NpcTemplateId")
@@ -6271,6 +6281,17 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Navigation("DiscoveryRegion");
 
                     b.Navigation("Map");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.RotatingGreeting", b =>
+                {
+                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                        .WithMany()
+                        .HasForeignKey("NpcTemplateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("NpcTemplate");
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.Shop", b =>
