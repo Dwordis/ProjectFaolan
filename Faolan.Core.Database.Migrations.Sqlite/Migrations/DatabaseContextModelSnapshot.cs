@@ -4208,6 +4208,9 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.StockPhrase", b =>
                 {
+                    b.Property<uint>("NpcTemplateId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Key")
                         .HasMaxLength(32)
                         .HasColumnType("TEXT");
@@ -4221,7 +4224,7 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.Property<uint>("RemoteFormatId")
                         .HasColumnType("INTEGER");
 
-                    b.HasKey("Key");
+                    b.HasKey("NpcTemplateId", "Key");
 
                     b.ToTable("StockPhrases");
                 });
@@ -6325,8 +6328,17 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.StockPhrase", b =>
                 {
+                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                        .WithMany()
+                        .HasForeignKey("NpcTemplateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.OwnsOne("Faolan.Core.Protobuf.ProtoDecryptionKey", "FormatKey", b1 =>
                         {
+                            b1.Property<uint>("StockPhraseNpcTemplateId")
+                                .HasColumnType("INTEGER");
+
                             b1.Property<string>("StockPhraseKey")
                                 .HasColumnType("TEXT");
 
@@ -6346,16 +6358,18 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                                 .HasColumnType("INTEGER")
                                 .HasColumnName("FormatKey4");
 
-                            b1.HasKey("StockPhraseKey");
+                            b1.HasKey("StockPhraseNpcTemplateId", "StockPhraseKey");
 
                             b1.ToTable("StockPhrases");
 
                             b1.WithOwner()
-                                .HasForeignKey("StockPhraseKey");
+                                .HasForeignKey("StockPhraseNpcTemplateId", "StockPhraseKey");
                         });
 
                     b.Navigation("FormatKey")
                         .IsRequired();
+
+                    b.Navigation("NpcTemplate");
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.TradepostListing", b =>
