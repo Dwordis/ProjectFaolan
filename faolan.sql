@@ -206186,6 +206186,9 @@ INSERT INTO "ConversationEdges" ("Id", "ConditionArchetype", "ConditionQuestId",
 (4290096924, NULL, NULL, NULL, NULL, NULL, 224838523, NULL, 14999, 3937883601),
 (4292013937, NULL, NULL, NULL, NULL, NULL, 3063667470, NULL, 15811, 284964284);
 INSERT INTO "ConversationOptionRequirements" ("NpcTemplateId", "OptionId", "QuestId") VALUES
+(956, 10137, 10286),
+(956, 14659, 10286),
+(956, 17637, 10286),
 (14499, 19655, 10607);
 INSERT INTO "ConversationOptionWithdrawals" ("NpcTemplateId", "OptionId", "QuestId", "QuestState") VALUES
 (956, 1061, 10915, 1);

@@ -15,7 +15,10 @@ namespace Faolan.Core.Database.Tables
 	///         friend?" (option 19655, the quest Evil Deeds of Evil Men, 14792) only once Traces of the Past (10607) is
 	///         taken: in a 5-10 bear shaman capture his marker goes silver at the Gutting the Beasts grant and gold again
 	///         only just before 14792 is granted (frames 73686, 74305, 107542), while menus carrying the offer were stored
-	///         under unrelated gates too.
+	///         under unrelated gates too. Laranga offers his city quests (Bushwhacking, Stalkers in the Wild, The Unwritten
+	///         Law) only once he has let the player in, which is The Guard (10286), granted and completed in the one turn-in
+	///         at the gate: no capture shows them before it, and his greetings recorded after it are otherwise borrowed for a
+	///         player still in shackles.
 	///     </para>
 	///     <para>
 	///         Several rows for one option are alternatives: any one met shows it. Authored from the captures rather than
