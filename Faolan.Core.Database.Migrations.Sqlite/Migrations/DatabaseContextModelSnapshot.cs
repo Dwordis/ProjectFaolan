@@ -1231,6 +1231,24 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                     b.ToTable("ConversationNodes");
                 });
 
+            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationOptionRequirement", b =>
+                {
+                    b.Property<uint>("NpcTemplateId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("OptionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<uint>("QuestId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("NpcTemplateId", "OptionId", "QuestId");
+
+                    b.HasIndex("QuestId");
+
+                    b.ToTable("ConversationOptionRequirements");
+                });
+
             modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationOptionWithdrawal", b =>
                 {
                     b.Property<uint>("NpcTemplateId")
@@ -5028,6 +5046,25 @@ namespace Faolan.Core.Database.Migrations.Sqlite.Migrations
                         .IsRequired();
 
                     b.Navigation("NpcTemplate");
+                });
+
+            modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationOptionRequirement", b =>
+                {
+                    b.HasOne("Faolan.Core.Database.Tables.NpcTemplate", "NpcTemplate")
+                        .WithMany()
+                        .HasForeignKey("NpcTemplateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Faolan.Core.Database.Tables.QuestDefinition", "Quest")
+                        .WithMany()
+                        .HasForeignKey("QuestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("NpcTemplate");
+
+                    b.Navigation("Quest");
                 });
 
             modelBuilder.Entity("Faolan.Core.Database.Tables.ConversationOptionWithdrawal", b =>
