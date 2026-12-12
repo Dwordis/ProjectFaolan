@@ -150466,7 +150466,7 @@ INSERT INTO "QuestDefinitions" ("QuestId", "BandLevel", "ChainHeadQuestId", "Fie
 (11176, 7, 11317, 1, 1000, 60, 1763, TRUE, 1381255481, 0, NULL, 0, 0, 0, 0, 2, 5, 4022, 1116, 794, 0, 'Paranoia', 11177, TRUE, 1042, 528, FALSE, 1000),
 (11177, 7, 0, 1, 0, 0, 1764, TRUE, 1381255481, 0, NULL, 0, 0, 0, 0, 3, 7, 4022, 933, 715, 0, 'Spirited Away', NULL, FALSE, 1042, 528, FALSE, 0),
 (11179, 7, 0, 1, 0, 0, 1766, TRUE, 1381255481, 0, NULL, 0, 0, 0, 0, 4, 7, 4022, 963, 638, 0, 'The Traitor', 11180, FALSE, 1042, 528, FALSE, 0),
-(11180, 8, 0, 1, 0, 0, 1768, TRUE, 1381255481, 0, NULL, 0, 0, 0, 0, 5, 8, 4022, 933, 715, 0, 'Truth Revealed', NULL, FALSE, 1042, 528, FALSE, 0),
+(11180, 8, 0, 1, 0, 0, 1768, TRUE, 1381255481, 0, NULL, 0, 0, 0, 0, 5, 8, 4022, 933, 715, 0, 'Truth Revealed', 12562, FALSE, 1042, 528, FALSE, 0),
 (11182, 15, 0, 1, 0, 0, 0, TRUE, 1381648184, 0, NULL, 0, 0, 0, 0, 2, 15, 4022, 933, 715, 0, 'Impending Menace', NULL, FALSE, 1042, 529, FALSE, 0),
 (11183, 15, 0, 1, 0, 0, 1771, TRUE, 1381648184, 0, NULL, 0, 0, 0, 0, 3, 15, 4022, 904, 483, 0, 'Leaping into Danger', NULL, FALSE, 1042, 529, FALSE, 0),
 (11184, 15, 0, 1, 0, 0, 0, TRUE, 1381648184, 0, NULL, 0, 0, 0, 0, 5, 15, 4022, 250, 248, 0, 'Mansion of the Wizard', NULL, FALSE, 1042, 529, FALSE, 0),
