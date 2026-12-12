@@ -206196,6 +206196,7 @@ INSERT INTO "ConversationOptionRequirements" ("NpcTemplateId", "OptionId", "Ques
 (2485, 8780, 10287, FALSE),
 (2485, 14643, 10287, FALSE),
 (2485, 14648, 10287, FALSE),
+(2805, 3124, 11177, FALSE),
 (14499, 19655, 10607, FALSE);
 INSERT INTO "ConversationOptionWithdrawals" ("NpcTemplateId", "OptionId", "QuestId", "QuestState") VALUES
 (956, 1061, 10915, 1);

@@ -20,7 +20,9 @@ namespace Faolan.Core.Database.Tables
 	///         after it are otherwise borrowed for a player who has not delivered it. Turach, outside the gate, holds his
 	///         ("That is a fine weapon.", The Wine Cellar) until Laranga lets the player in, which is when The Barmaid (10287)
 	///         is granted in all three captures that reach the gate: every capture walks straight from his stonebrick hand-in
-	///         to Laranga. So does Ninus, whom every capture meets past the gate. The Guard (10286) cannot mark the gate: it is
+	///         to Laranga. So does Ninus, whom every capture meets past the gate. Night Tina's
+	///         "Arias never made it to the harbor." waits for Spirited Away (11177), granted as the Arias scene completes
+	///         Paranoia. The Guard (10286) cannot mark the gate: it is
 	///         held active from Turach's hand-in to Laranga.
 	///     </para>
 	///     <para>
