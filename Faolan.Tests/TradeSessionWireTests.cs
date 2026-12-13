@@ -81,7 +81,7 @@ namespace Faolan.Tests
 		[Fact]
 		public async Task TheAcceptersOwnChange_ClearsTheAcceptOnThePartnersWindow()
 		{
-			var (trade, outbound) = OpenTrade();
+			var (trade, outbound) = await OpenTrade();
 			await trade.Accept(Requester);
 			outbound.Sent.Clear();
 
@@ -97,7 +97,7 @@ namespace Faolan.Tests
 		[Fact]
 		public async Task AnOfferChange_AfterBothAccepts_IsTooLate()
 		{
-			var (trade, outbound) = OpenTrade();
+			var (trade, outbound) = await OpenTrade();
 			await trade.Accept(Requester);
 			await trade.Accept(Target);
 			outbound.Sent.Clear();
