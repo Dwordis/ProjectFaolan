@@ -988,7 +988,7 @@ namespace Faolan.GameServer.World
 		///     (see <see cref="SendActiveBuffsOnStreamIn" />); anything else takes the casterless zero-handle form, since
 		///     the observer may not have its caster's handle.
 		/// </remarks>
-		internal static byte[] BuildStreamInApply(WorldEntity subject, uint wireId, ActiveBuff buff, DateTimeOffset now)
+		internal static byte[]? BuildStreamInApply(WorldEntity subject, uint wireId, ActiveBuff buff, DateTimeOffset now)
 		{
 			const uint UnspecifiedCaster = 0;
 
