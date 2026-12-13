@@ -715,7 +715,9 @@ namespace Faolan.Tests
 			// ...and both sentence rules really did run, so none of this is vacuous.
 			Assert.True(handIns.Count >= 6, $"only {handIns.Count} catalog-only hand-in goals are typed; the rule types 6.");
 			var talk = await db.QuestGoalDefinitions.CountAsync(g => g.GoalType == QuestGoalType.TalkToNpc && g.Separator == null, ct);
-			Assert.True(talk >= 700, $"only {talk} catalog-only goals are typed TalkToNpc; the sentence rules type 762.");
+			// The floor sits below the shipped 694 because every capture that shows a goal's wire record moves it out of
+			// this catalog-only scope; it only has to prove the rules ran.
+			Assert.True(talk >= 600, $"only {talk} catalog-only goals are typed TalkToNpc; the sentence rules type several hundred.");
 		}
 
 		// A goal that asks for N states N in its own objective sentence, and it must be stored.
