@@ -425,11 +425,10 @@ namespace Faolan.GameServer.Quest
 		/// </remarks>
 		internal static ConanArchetype? DestinyArchetype(string? lineName)
 		{
-			const string prefix = "[Destiny ";
-			if (lineName == null || !lineName.StartsWith(prefix, StringComparison.Ordinal))
+			if (!IsDestinyLine(lineName))
 				return null;
 
-			var word = lineName.AsSpan(prefix.Length);
+			var word = lineName.AsSpan(DestinyLinePrefix.Length);
 			var end = word.IndexOfAny(' ', ']');
 			return (end < 0 ? word : word[..end]) switch
 			{
@@ -440,6 +439,17 @@ namespace Faolan.GameServer.Quest
 				_ => null
 			};
 		}
+
+		/// <summary>
+		///     Whether a quest line is part of the Destiny story: its internal name opens with "[Destiny ", as in
+		///     "[Destiny middlequest 20 - 30 Cimmeria] Blood and Sweat" and the per-archetype trainer lines.
+		/// </summary>
+		public static bool IsDestinyLine([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? lineName)
+		{
+			return lineName != null && lineName.StartsWith(DestinyLinePrefix, StringComparison.Ordinal);
+		}
+
+		private const string DestinyLinePrefix = "[Destiny ";
 
 		// The lean form the live resolver runs on; the QuestDefinition overload above is the report's and the tests'
 		// entry point and delegates here, so there is exactly one rule.
@@ -619,7 +629,8 @@ namespace Faolan.GameServer.Quest
 			if (!ConversationService.PastTheGates(talk, completed, npcTemplateId, talk[0].NpcName))
 				return null;
 
-			return ConversationService.AnyStateGreeting(talk, edges, context.Quests.Select(q => q.QuestId).ToHashSet(), defs, context.Character.Level, followUps)?.NodeId;
+			var judged = QuestOfferBand.JudgedLevels(defs.Values, await context.Memberships(defs.Keys));
+			return ConversationService.AnyStateGreeting(talk, edges, context.Quests.Select(q => q.QuestId).ToHashSet(), defs, judged, context.Character.Level, followUps)?.NodeId;
 		}
 
 		/// <summary>
